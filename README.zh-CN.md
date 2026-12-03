@@ -1,6 +1,6 @@
 # LinkLinkedIn
 
-[English](README.md) | **简体中文**
+[English](README.md) | [简体中文](README.zh-CN.md)
 
 **一个极薄、严格只读的 LinkedIn 本地 MCP Server，通过 Chrome MV3 Native Messaging 扩展桥直接复用日常已登录标签页，专注输出零 UI 噪音的高纯度结构化情报。**
 
@@ -86,11 +86,11 @@ linklinkedin-install-host --install
 
 ---
 
-## 接入各类 MCP 客户端
+## 多平台调用方式（MCP / Agent Skill / JSON CLI）
 
-### 方式一：使用已安装的命令行入口（推荐）
+### 方式一：接入 MCP 客户端（Claude Desktop / Cursor / Antigravity / Codex）
 
-在 Claude Desktop（`claude_desktop_config.json`）、Cursor（`.cursor/mcp.json`）、Antigravity（`mcp_config.json`）等客户端配置中添加：
+在客户端配置（`claude_desktop_config.json`、`.cursor/mcp.json`、`mcp_config.json` 等）中添加：
 
 ```json
 {
@@ -102,24 +102,47 @@ linklinkedin-install-host --install
 }
 ```
 
-### 方式二：显式指定 Python 解释器（适用于 Conda / 虚拟环境）
+或显式指定 Python 解释器（适用于 Conda / 虚拟环境）：
 
 ```json
 {
   "mcpServers": {
     "linklinkedin": {
       "command": "<PATH_TO_PYTHON>",
-      "args": ["-m", "linkedin_mcp.server"],
+      "args": ["-m", "linkedin_mcp.mcp_server"],
       "cwd": "<PATH_TO_LINKLINKEDIN_REPO>"
     }
   }
 }
 ```
 
-### 方式三：Claude Code CLI 一行接入
+或使用 Claude Code CLI 一行接入：
 
 ```bash
 claude mcp add linklinkedin -- linklinkedin-mcp
+```
+
+### 方式二：安装 Agent Skill（`agentskills.io` 标准）
+
+本仓库内置 [skills/linklinkedin/SKILL.md](skills/linklinkedin/SKILL.md)，可跨 Claude Code、Codex、Cursor、Antigravity 与 GitHub Copilot 直接安装：
+
+```bash
+npx skills add WoodSettler/LinkLinkedIn
+```
+
+### 方式三：确定性 `--json` CLI
+
+全部 5 个只读能力均提供确定性 JSON 命令行入口（退出码：`0` 成功、`1` 桥接或验证墙错误、`2` 参数校验错误）：
+
+```bash
+linklinkedin-cli status --json
+linklinkedin-cli get-person <slug-or-url> --json
+linklinkedin-cli get-company <slug-or-url> --json
+linklinkedin-cli search-posts "<keywords>" --sort-by date_posted --date-posted past-week --json
+linklinkedin-cli search-companies "<company-name>" --json
+
+# 无需 pip install 也可直接调用内置脚本：
+python skills/linklinkedin/scripts/linklinkedin_cli.py status --json
 ```
 
 ---
@@ -132,6 +155,14 @@ claude mcp add linklinkedin -- linklinkedin-mcp
 python -B -m unittest discover -s mcp_tests -t . -v
 node mcp_tests/test_content_sensor.mjs
 ```
+
+---
+
+## 致谢与 AI Agent 导航文档
+
+- **开源致谢**：详见 [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md)，正式致谢本项目在调研与重构中借鉴的开源社区项目（`stickerdaniel/linkedin-mcp-server`、`eliasbiondo/linkedin-mcp-server`、`TSS99/linkedin-mcp`、`Sujguha/linkedin-mcp`、`hangwin/mcp-chrome`）。
+- **AI Agent 入口文档**：[AGENTS.md](AGENTS.md) · [llms.txt](llms.txt) · [skills/linklinkedin/SKILL.md](skills/linklinkedin/SKILL.md)
+- **贡献与变更记录**：[CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md)
 
 ---
 

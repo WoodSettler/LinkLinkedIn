@@ -1,0 +1,73 @@
+{
+  "$schema_version": "1.0.0",
+  "repo": {
+    "owner": "WoodSettler",
+    "name": "LinkLinkedIn",
+    "visibility": "public",
+    "license": "MIT",
+    "homepage": "https://github.com/WoodSettler/LinkLinkedIn"
+  },
+  "triggers": {
+    "default_mode": "release",
+    "enable_pre_push_guard": true
+  },
+  "discoverability": {
+    "topics": [
+      "linkedin",
+      "mcp",
+      "mcp-server",
+      "model-context-protocol",
+      "chrome-extension",
+      "read-only",
+      "ai-agent"
+    ],
+    "generate_llms_txt": true,
+    "generate_agents_md": true,
+    "generate_copilot_instructions": true
+  },
+  "i18n": {
+    "source_locale": "en",
+    "target_locales": [
+      "zh-CN"
+    ],
+    "readme_naming": "README.<locale>.md"
+  },
+  "platforms": {
+    "targets": [
+      "mcp-stdio",
+      "agent-skill",
+      "cli-json"
+    ]
+  },
+  "attribution": {
+    "required": true,
+    "acknowledgments_file": "ACKNOWLEDGMENTS.md",
+    "references": [
+      {
+        "name": "stickerdaniel/linkedin-mcp-server",
+        "repo": "https://github.com/stickerdaniel/linkedin-mcp-server",
+        "learned": "One-section-one-URL on-demand navigation boundary, parameterized content search URLs, avoiding private Voyager APIs, and fail-fast halting on challenge/rate-limit gates."
+      },
+      {
+        "name": "eliasbiondo/linkedin-mcp-server",
+        "repo": "https://github.com/eliasbiondo/linkedin-mcp-server",
+        "learned": "Clean three-layer decoupling between browser transport, pure-function DOM cleaning, and thin MCP tool handlers."
+      },
+      {
+        "name": "TSS99/linkedin-mcp",
+        "repo": "https://github.com/TSS99/linkedin-mcp",
+        "learned": "Strictly read-only MCP tool surface (zero write operations) and offline DOM fixture unit testing for deterministic parser regression checks."
+      },
+      {
+        "name": "Sujguha/linkedin-mcp",
+        "repo": "https://github.com/Sujguha/linkedin-mcp",
+        "learned": "Zero hardcoded CSS class tables—semantic landmark and heading-tree extraction resilient to LinkedIn 2026 StyleX hashed class names."
+      },
+      {
+        "name": "hangwin/mcp-chrome",
+        "repo": "https://github.com/hangwin/mcp-chrome",
+        "learned": "Chrome MV3 + Native Messaging bridge reusing the user's logged-in Chrome browser without headless login friction, plus avoiding generic Readability.js on structured web apps."
+      }
+    ]
+  }
+}

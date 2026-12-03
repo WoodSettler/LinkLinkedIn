@@ -51,6 +51,15 @@ def derive_extension_id(manifest_path: Path = MANIFEST_PATH) -> str:
     )
 
 
+def _windows_python_exe_file() -> Path:
+    override = os.environ.get("LINKLINKEDIN_CONFIG_DIR", "").strip()
+    if override:
+        return Path(override) / "python_exe"
+    local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+    base = Path(local_app_data) if local_app_data else (Path.home() / "AppData" / "Local")
+    return base / "LinkLinkedIn" / "python_exe"
+
+
 def _posix_host_manifest_dir() -> Path:
     system = platform.system().lower()
     if system == "darwin":
@@ -81,7 +90,12 @@ def stage_host_manifest(
 
     if os.name == "nt":
         launcher = ADAPTER_DIR / "run_host.cmd"
-        (ADAPTER_DIR / ".python_exe").write_text(str(py_bin) + "\n", encoding="utf-8")
+        py_cfg_file = _windows_python_exe_file()
+        py_cfg_file.parent.mkdir(parents=True, exist_ok=True)
+        py_cfg_file.write_text(str(py_bin) + "\n", encoding="utf-8")
+        legacy_py_cfg = ADAPTER_DIR / ".python_exe"
+        if legacy_py_cfg.exists():
+            legacy_py_cfg.unlink()
     else:
         launcher = _ensure_posix_launcher(py_bin)
 
@@ -127,8 +141,11 @@ def uninstall_native_host() -> Dict[str, Any]:
             removed_reg = True
         except FileNotFoundError:
             removed_reg = False
-        for name in (f"{NATIVE_HOST_NAME}.json", ".python_exe"):
-            fp = ADAPTER_DIR / name
+        for fp in (
+            ADAPTER_DIR / f"{NATIVE_HOST_NAME}.json",
+            ADAPTER_DIR / ".python_exe",
+            _windows_python_exe_file(),
+        ):
             if fp.exists():
                 fp.unlink()
                 removed_files.append(str(fp))

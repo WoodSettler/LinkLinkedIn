@@ -504,6 +504,64 @@ class TestSecurityAndMcpSurface(unittest.TestCase):
             },
         )
 
+    def test_mcp_server_shim_exports_same_instance(self) -> None:
+        from linkedin_mcp import mcp_server
+
+        self.assertIs(mcp_server.mcp, mcp)
+        self.assertTrue(callable(mcp_server.main))
+
+    def test_deterministic_json_cli_exit_codes(self) -> None:
+        import contextlib
+        import io
+        import json
+        from unittest import mock
+
+        from linkedin_mcp import cli as linkedin_cli
+
+        with mock.patch("linkedin_mcp.server.linkedin_status", return_value='{"ok": true, "tab_id": 1}'):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = linkedin_cli.main(["status", "--json"])
+            self.assertEqual(rc, 0)
+            self.assertTrue(json.loads(buf.getvalue())["ok"])
+
+        with mock.patch(
+            "linkedin_mcp.server.linkedin_status",
+            return_value='{"ok": false, "error_type": "bridge_error", "message": "offline"}',
+        ):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = linkedin_cli.main(["status", "--json"])
+            self.assertEqual(rc, 1)
+            self.assertEqual(json.loads(buf.getvalue())["error_type"], "bridge_error")
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = linkedin_cli.main(["search-companies", "   ", "--json"])
+        self.assertEqual(rc, 2)
+        self.assertEqual(json.loads(buf.getvalue())["error_type"], "ValueError")
+
+    def test_stage_host_manifest_keeps_windows_python_exe_out_of_repo(self) -> None:
+        import os
+        import sys
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from scout.web_adapter.install_host import stage_host_manifest
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cfg_dir = tmp_path / "localappdata_cfg"
+            out_dir = tmp_path / "host_manifest"
+            with mock.patch.dict(os.environ, {"LINKLINKEDIN_CONFIG_DIR": str(cfg_dir)}):
+                info = stage_host_manifest(out_dir, python_exe=Path(sys.executable))
+            self.assertEqual(info["extension_id"], "elbpkghnandifodfdaflccepfchdphie")
+            self.assertTrue((out_dir / "com.local.lead_scout_host.json").exists())
+            if os.name == "nt":
+                self.assertTrue((cfg_dir / "python_exe").exists())
+                self.assertFalse((REPO_ROOT / "scout" / "web_adapter" / ".python_exe").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

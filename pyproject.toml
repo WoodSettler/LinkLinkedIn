@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "linklinkedin"
-version = "2.0.0"
+version = "2.1.0"
 description = "Thin, strictly read-only LinkedIn MCP Server over a Chrome MV3 Native Messaging bridge — clean, zero-UI-noise structured intelligence."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -30,6 +30,7 @@ dependencies = [
 
 [project.scripts]
 linklinkedin-mcp = "linkedin_mcp.server:main"
+linklinkedin-cli = "linkedin_mcp.cli:main"
 linklinkedin-install-host = "scout.web_adapter.install_host:main"
 
 [tool.setuptools.packages.find]

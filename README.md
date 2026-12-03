@@ -1,6 +1,6 @@
 # LinkLinkedIn
 
-**English** | [简体中文](README.zh-CN.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
 
 **A thin, strictly read-only LinkedIn MCP Server powered by a Chrome MV3 Native Messaging bridge — built for clean, zero-UI-noise structured intelligence.**
 
@@ -87,11 +87,11 @@ linklinkedin-install-host --install
 
 ---
 
-## Connecting to MCP Clients
+## Connecting to MCP Clients, Agent Skills & JSON CLI
 
-### Option A: Installed CLI Entrypoint (Recommended)
+### Option A: MCP Server (Claude Desktop / Cursor / Antigravity / Codex)
 
-Add to your MCP client config (Claude Desktop `claude_desktop_config.json`, Cursor `.cursor/mcp.json`, Antigravity `mcp_config.json`, etc.):
+Add to your MCP client config (`claude_desktop_config.json`, `.cursor/mcp.json`, `mcp_config.json`, etc.):
 
 ```json
 {
@@ -103,24 +103,47 @@ Add to your MCP client config (Claude Desktop `claude_desktop_config.json`, Curs
 }
 ```
 
-### Option B: Explicit Python Executable (e.g., Conda / Virtualenv)
+Or with an explicit Python executable (e.g., Conda / Virtualenv):
 
 ```json
 {
   "mcpServers": {
     "linklinkedin": {
       "command": "<PATH_TO_PYTHON>",
-      "args": ["-m", "linkedin_mcp.server"],
+      "args": ["-m", "linkedin_mcp.mcp_server"],
       "cwd": "<PATH_TO_LINKLINKEDIN_REPO>"
     }
   }
 }
 ```
 
-### Option C: Claude Code CLI
+Or via Claude Code CLI:
 
 ```bash
 claude mcp add linklinkedin -- linklinkedin-mcp
+```
+
+### Option B: Agent Skill (`agentskills.io` Standard)
+
+LinkLinkedIn ships a ready-to-use Agent Skill at [skills/linklinkedin/SKILL.md](skills/linklinkedin/SKILL.md) for Claude Code, Codex, Cursor, Antigravity, and GitHub Copilot:
+
+```bash
+npx skills add WoodSettler/LinkLinkedIn
+```
+
+### Option C: Deterministic `--json` CLI
+
+Every MCP tool is also available as a deterministic JSON CLI (exit codes: `0` ok, `1` bridge/challenge error, `2` invalid input):
+
+```bash
+linklinkedin-cli status --json
+linklinkedin-cli get-person <slug-or-url> --json
+linklinkedin-cli get-company <slug-or-url> --json
+linklinkedin-cli search-posts "<keywords>" --sort-by date_posted --date-posted past-week --json
+linklinkedin-cli search-companies "<company-name>" --json
+
+# Or directly from the repo without pip install:
+python skills/linklinkedin/scripts/linklinkedin_cli.py status --json
 ```
 
 ---
@@ -133,6 +156,14 @@ All DOM denoising, multi-language parsing, URL allowlist, and MCP tool-surface c
 python -B -m unittest discover -s mcp_tests -t . -v
 node mcp_tests/test_content_sensor.mjs
 ```
+
+---
+
+## Acknowledgments & Agent Docs
+
+- **Open-Source Credits**: See [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md) for permanent attribution to the community projects studied and adapted (`stickerdaniel/linkedin-mcp-server`, `eliasbiondo/linkedin-mcp-server`, `TSS99/linkedin-mcp`, `Sujguha/linkedin-mcp`, and `hangwin/mcp-chrome`).
+- **AI Agent Entry Points**: [AGENTS.md](AGENTS.md) · [llms.txt](llms.txt) · [skills/linklinkedin/SKILL.md](skills/linklinkedin/SKILL.md)
+- **Governance**: [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md)
 
 ---
 

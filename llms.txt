@@ -1,0 +1,29 @@
+# LinkLinkedIn
+
+> Strictly read-only LinkedIn intelligence MCP server, deterministic `--json` CLI, and Agent Skill powered by a Chrome MV3 Native Messaging bridge—clean, zero-UI-noise structured JSON across 9 LinkedIn UI languages.
+
+## Documentation
+
+- [README.md](README.md): English overview, architecture, 3-minute Quick Start, MCP/CLI/Skill invocation, and responsible-use disclaimer.
+- [README.zh-CN.md](README.zh-CN.md): Simplified Chinese (简体中文) synchronized documentation.
+- [AGENTS.md](AGENTS.md): Operational agent guide, repo layout, exact test/CLI/MCP commands, and safety guardrails.
+- [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md): Permanent attribution to the open-source projects studied and credited.
+- [CONTRIBUTING.md](CONTRIBUTING.md): Contributor workflow, offline testing requirements, and read-only scope guidelines.
+- [CHANGELOG.md](CHANGELOG.md): Release history and versioned changes.
+
+## Agent Skill & Invocation Surfaces
+
+- [skills/linklinkedin/SKILL.md](skills/linklinkedin/SKILL.md): `agentskills.io`-compliant Agent Skill for Claude Code, Codex, Cursor, Antigravity, and GitHub Copilot.
+- [skills/linklinkedin/scripts/linklinkedin_cli.py](skills/linklinkedin/scripts/linklinkedin_cli.py): Skill-bundled wrapper delegating to the deterministic `--json` CLI.
+- [linkedin_mcp/cli.py](linkedin_mcp/cli.py): Deterministic `--json` CLI (`status`, `get-person`, `get-company`, `search-posts`, `search-companies`).
+- [linkedin_mcp/mcp_server.py](linkedin_mcp/mcp_server.py): Standard MCP stdio entrypoint delegating to `linkedin_mcp/server.py`.
+- [linkedin_mcp/server.py](linkedin_mcp/server.py): FastMCP / MCP stdio server exposing 5 strictly read-only tools.
+
+## Core Implementation & Architecture
+
+- [linkedin_mcp/cleaner.py](linkedin_mcp/cleaner.py): Pure-function multi-language (EN/ZH/JA/DE/FR/ES/PT/NL/IT) DOM denoiser and structured parser.
+- [linkedin_mcp/bridge_client.py](linkedin_mcp/bridge_client.py): Loopback RPC bridge client with strict LinkedIn URL allowlist and challenge gate detection.
+- [scout/web_adapter/bridge_host.py](scout/web_adapter/bridge_host.py): Chrome Native Messaging stdio host bridging Chrome MV3 to loopback TCP.
+- [scout/web_adapter/install_host.py](scout/web_adapter/install_host.py): Cross-platform (Windows/macOS/Linux) Native Messaging host installer.
+- [extension-mv3/manifest.json](extension-mv3/manifest.json): Chrome MV3 read-only `ISOLATED`-world sensor manifest with fixed RSA public key.
+- [github-research/README.md](github-research/README.md): Open-source benchmark analysis and architectural trade-offs.
