@@ -26,7 +26,7 @@
 
 ```text
 AI 客户端（Claude Desktop / Cursor / Claude Code / Antigravity）
-   │  MCP 协议（stdio，仅暴露 6 个只读工具）
+   │  MCP 协议（stdio，仅暴露 7 个只读工具）
    ▼
 linkedin_mcp/server.py  ──►  linkedin_mcp/cleaner.py（多语言纯函数去噪层）
    │  127.0.0.1 回环 TCP + 每次启动随机 auth_token
@@ -44,7 +44,7 @@ extension-mv3/（Chrome MV3 ISOLATED 只读传感器 —— 无 debugger、无�
 
 ---
 
-## 暴露的 6 个只读 MCP 工具
+## 暴露的 7 个只读 MCP 工具
 
 | 工具名 | 说明 |
 | :--- | :--- |
@@ -54,6 +54,7 @@ extension-mv3/（Chrome MV3 ISOLATED 只读传感器 —— 无 debugger、无�
 | `linkedin_search_posts` | 按主题/关键词检索 `/search/results/content/`，支持 `sort_by`（`relevance` / `date_posted`）、`date_posted`（`past-24h` / `past-week` / `past-month`）与可控内层滚屏，返回干净正文、发布时间、互动数、外链及实名作者 `/in/<slug>/` 直链。 |
 | `linkedin_search_companies` | 按公司名检索 `/search/results/companies/`，锁定准确的 `/company/<slug>/` 规范链接。 |
 | `linkedin_search_people` | 按公司 slug（走 `/company/<slug>/people/?keywords=...`）或全站关键词检索 `/in/<slug>/` 在职雇员与关键决策人，保留去噪后的 `extra_lines` 交由调用方 Agent 做语义甄别。 |
+| `linkedin_get_post_comments` | 只读提取指定帖子（支持 `/feed/update/...`、`/posts/...` 或纯 URN）的正文与可见评论区，返回评论者 `/in/<slug>/` 直链、`is_author_reply` 标记与外链（零点击）。 |
 
 ---
 
@@ -142,6 +143,7 @@ linklinkedin-cli get-company <slug-or-url> --json
 linklinkedin-cli search-posts "<keywords>" --sort-by date_posted --date-posted past-week --json
 linklinkedin-cli search-companies "<company-name>" --json
 linklinkedin-cli search-people "marketing" --company <company-slug-or-url> --json
+linklinkedin-cli get-post-comments <post-url-or-urn> --json
 
 # 无需 pip install 也可直接调用内置脚本：
 python skills/linklinkedin/scripts/linklinkedin_cli.py status --json

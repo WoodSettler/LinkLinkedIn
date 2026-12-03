@@ -655,8 +655,119 @@
     };
   }
 
+  function extractPostComments(maxComments = 30) {
+    const main = getMainRoot();
+    const postCards = findPostCards(main);
+    const mainPostCard = postCards.length > 0 ? postCards[0] : null;
+
+    let post = null;
+    if (mainPostCard) {
+      const urn =
+        mainPostCard.getAttribute("data-urn") ||
+        mainPostCard.getAttribute("data-chameleon-result-urn") ||
+        (mainPostCard.querySelector("[data-urn]") ? mainPostCard.querySelector("[data-urn]").getAttribute("data-urn") : "") ||
+        "";
+      post = {
+        urn,
+        lines: extractCleanLines(mainPostCard, 100),
+        links: extractLinks(mainPostCard, 30),
+        engagement_hints: extractEngagementHints(mainPostCard)
+      };
+    }
+
+    const comments = [];
+    const seen = new Set();
+
+    function addCommentNode(el) {
+      if (!el || seen.has(el) || el === main || isHiddenOrSrOnly(el)) return;
+      if (mainPostCard && (el === mainPostCard || el.contains(mainPostCard) || mainPostCard.contains(el))) return;
+      for (const existing of seen) {
+        if (existing.contains(el)) return;
+      }
+      const lines = extractCleanLines(el, 30);
+      if (lines.length < 2) return;
+      seen.add(el);
+      comments.push({
+        urn: el.getAttribute("data-id") || el.getAttribute("data-urn") || "",
+        lines,
+        links: extractLinks(el, 12),
+        engagement_hints: extractEngagementHints(el)
+      });
+    }
+
+    // Priority 1: Explicit semantic comment landmarks
+    const commentSelectors = [
+      "[data-id*='urn:li:comment:']",
+      "[data-urn*='urn:li:comment:']",
+      "[data-view-name*='comment-item']",
+      "[data-view-name*='comment-container']",
+      "[data-view-name*='feed-comment']",
+      "article",
+      "[role='article']"
+    ];
+    for (const sel of commentSelectors) {
+      const nodes = main.querySelectorAll(sel);
+      for (let i = 0; i < nodes.length && comments.length < maxComments; i += 1) {
+        addCommentNode(nodes[i]);
+      }
+      if (comments.length >= 1) break;
+    }
+
+    // Priority 2: LinkedIn 2026 SDUI bounded ancestor walk from actor links outside mainPostCard
+    if (comments.length === 0) {
+      const actorLinks = main.querySelectorAll("a[href*='/in/'], a[href*='/company/'], a[href*='/showcase/']");
+      for (let i = 0; i < actorLinks.length && comments.length < maxComments; i += 1) {
+        const a = actorLinks[i];
+        if (isHiddenOrSrOnly(a)) continue;
+        if (mainPostCard && mainPostCard.contains(a)) continue;
+
+        let cur = a.parentElement;
+        let chosen = null;
+        for (let depth = 0; depth < 7 && cur && cur !== main && cur !== document.body; depth += 1) {
+          if (mainPostCard && (cur === mainPostCard || cur.contains(mainPostCard))) break;
+          const lines = extractCleanLines(cur, 20);
+          const textLen = lines.join(" ").length;
+          if (textLen > 3500) break;
+          if (lines.length >= 2 && textLen >= 12) {
+            chosen = cur;
+            if (cur.tagName === "ARTICLE" || cur.tagName === "LI" || cur.getAttribute("role") === "listitem" || cur.getAttribute("data-view-name") || cur.getAttribute("componentkey")) {
+              break;
+            }
+          }
+          cur = cur.parentElement;
+        }
+        if (chosen) addCommentNode(chosen);
+      }
+    }
+
+    // Priority 3: Tail lines & links inside the post's enclosing section after mainPostCard
+    let tailLines = [];
+    let tailLinks = [];
+    if (comments.length === 0) {
+      const container = (mainPostCard && mainPostCard.closest("section")) || main.querySelector("section") || main;
+      const allLines = extractCleanLines(container, 200);
+      const postLineCount = post ? post.lines.length : 0;
+      if (postLineCount > 0 && allLines.length > postLineCount) {
+        tailLines = allLines.slice(postLineCount);
+      }
+      const postHrefs = new Set((post ? post.links : []).map((l) => `${l.href}|${l.text}`));
+      tailLinks = extractLinks(container, 60).filter((l) => !postHrefs.has(`${l.href}|${l.text}`));
+    }
+
+    return {
+      mode: "post_comments",
+      url: window.location.href,
+      title: document.title || "",
+      post,
+      comments,
+      tail_lines: tailLines,
+      tail_links: tailLinks
+    };
+  }
+
   function detectAutoMode() {
     const p = (window.location.pathname || "").toLowerCase();
+    if (p.includes("/feed/update/") || p.startsWith("/posts/")) return "post_comments";
     if (p.includes("/search/results/content")) return "posts";
     if (p.includes("/search/results/companies")) return "company_search";
     if (p.includes("/search/results/people") || /\/company\/[^/]+\/people/.test(p)) return "people_search";
@@ -689,6 +800,8 @@
       payload = extractCompanySearch(Number(options.max_results || 20));
     } else if (resolvedMode === "people_search") {
       payload = extractPeopleSearch(Number(options.max_results || 30));
+    } else if (resolvedMode === "post_comments") {
+      payload = extractPostComments(Number(options.max_comments || 30));
     } else {
       payload = extractPostsFeed(Number(options.max_posts || 30));
     }

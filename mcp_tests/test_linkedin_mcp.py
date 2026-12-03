@@ -15,9 +15,11 @@ from linkedin_mcp.cleaner import (
     parse_engagement,
     parse_people_search,
     parse_person_profile,
+    parse_post_comments,
     parse_posts_stream,
     resolve_company_slug,
     resolve_person_slug,
+    resolve_post_url,
 )
 from linkedin_mcp.server import mcp
 from scout.web_adapter.install_host import derive_extension_id
@@ -547,6 +549,102 @@ class TestLinkedInCleaner(unittest.TestCase):
         self.assertEqual(zh_res["people"][0]["location"], "上海")
         self.assertEqual(zh_res["people"][0]["current_summary"], "现任：市场总监 - 示例农业科技")
 
+    def test_post_comments_parser_explicit_and_sdui_tail(self) -> None:
+        self.assertEqual(
+            resolve_post_url("urn:li:activity:7534267833531256832"),
+            "https://www.linkedin.com/feed/update/urn:li:activity:7534267833531256832/",
+        )
+        self.assertEqual(
+            resolve_post_url("https://www.linkedin.com/posts/acme_robotics-activity-12345?utm_source=share"),
+            "https://www.linkedin.com/posts/acme_robotics-activity-12345/",
+        )
+        with self.assertRaises(ValueError):
+            resolve_post_url("https://www.linkedin.com/in/someone/")
+        with self.assertRaises(ValueError):
+            resolve_post_url("https://evil.example.com/feed/update/urn:li:activity:1/")
+
+        raw_explicit = {
+            "url": "https://www.linkedin.com/feed/update/urn:li:activity:7534267833531256832/",
+            "post": {
+                "urn": "urn:li:activity:7534267833531256832",
+                "lines": ["Feedback Bench by Enterpret", "55m •", "How do people judge personal AI agents?"],
+                "links": [{"href": "https://www.linkedin.com/showcase/feedback-bench/", "text": "Feedback Bench by Enterpret"}],
+                "engagement_hints": ["46 reactions"],
+            },
+            "comments": [
+                {
+                    "urn": "urn:li:comment:1",
+                    "lines": [
+                        "Maya Chen • 2nd",
+                        "VP Engineering at Example Corp",
+                        "32m",
+                        "Reliability and auditability matter way more than raw benchmark IQ.",
+                        "Like",
+                        "Reply",
+                    ],
+                    "links": [{"href": "https://www.linkedin.com/in/maya-chen/?miniProfileUrn=abc", "text": "Maya Chen"}],
+                    "engagement_hints": ["5 reactions"],
+                },
+                {
+                    "urn": "urn:li:comment:2",
+                    "lines": [
+                        "张伟 • 3度+",
+                        "作者",
+                        "12m",
+                        "完全同意，我们也在看评测框架细节 https://example.org/bench?utm_source=li",
+                        "赞",
+                        "回复",
+                    ],
+                    "links": [{"href": "https://www.linkedin.com/in/wei-zhang/", "text": "张伟"}],
+                    "engagement_hints": ["2 次赞"],
+                },
+            ],
+        }
+        parsed = parse_post_comments(raw_explicit, limit=10)
+        self.assertEqual(parsed["post"]["author_name"], "Feedback Bench by Enterpret")
+        self.assertEqual(parsed["post"]["author_url"], "https://www.linkedin.com/showcase/feedback-bench/")
+        self.assertEqual(len(parsed["comments"]), 2)
+        c0 = parsed["comments"][0]
+        self.assertEqual(c0["author_name"], "Maya Chen")
+        self.assertEqual(c0["author_slug"], "maya-chen")
+        self.assertEqual(c0["author_url"], "https://www.linkedin.com/in/maya-chen/")
+        self.assertEqual(c0["author_headline"], "VP Engineering at Example Corp")
+        self.assertFalse(c0["is_author_reply"])
+        self.assertEqual(c0["posted_at"], "32m")
+        self.assertEqual(c0["engagement"]["reactions"], 5)
+        self.assertNotIn("Reply", c0["text"])
+        c1 = parsed["comments"][1]
+        self.assertTrue(c1["is_author_reply"])
+        self.assertEqual(c1["external_links"], ["https://example.org/bench"])
+
+        # LinkedIn 2026 SDUI flat tail fallback (exact structure observed live)
+        raw_tail = {
+            "url": "https://www.linkedin.com/feed/update/urn:li:activity:7534267833531256832/",
+            "post": {
+                "urn": "",
+                "lines": ["Feedback Bench by Enterpret", "55m •", "How we count is in the comments."],
+                "links": [{"href": "https://www.linkedin.com/showcase/feedback-bench/", "text": "Feedback Bench by Enterpret"}],
+                "engagement_hints": [],
+            },
+            "comments": [],
+            "tail_lines": [
+                "Feedback Bench by Enterpret",
+                "Author",
+                "45 followers",
+                "54m",
+                "How Feedback Bench counts: one vote per person, per agent, per week. https://feedbackbench.com/",
+            ],
+            "tail_links": [],
+        }
+        parsed_tail = parse_post_comments(raw_tail, limit=10)
+        self.assertEqual(len(parsed_tail["comments"]), 1)
+        tc = parsed_tail["comments"][0]
+        self.assertEqual(tc["author_name"], "Feedback Bench by Enterpret")
+        self.assertEqual(tc["author_url"], "https://www.linkedin.com/showcase/feedback-bench/")
+        self.assertTrue(tc["is_author_reply"])
+        self.assertEqual(tc["posted_at"], "54m")
+        self.assertEqual(tc["external_links"], ["https://feedbackbench.com/"])
+
 
 class TestSecurityAndMcpSurface(unittest.TestCase):
     def test_url_allowlist(self) -> None:
@@ -559,7 +657,7 @@ class TestSecurityAndMcpSurface(unittest.TestCase):
     def test_fixed_extension_id_preserved(self) -> None:
         self.assertEqual(derive_extension_id(REPO_ROOT / "extension-mv3" / "manifest.json"), "elbpkghnandifodfdaflccepfchdphie")
 
-    def test_mcp_exposes_strictly_six_readonly_tools(self) -> None:
+    def test_mcp_exposes_strictly_seven_readonly_tools(self) -> None:
         tools = asyncio.run(mcp.list_tools())
         names = {t.name for t in tools}
         self.assertEqual(
@@ -571,8 +669,53 @@ class TestSecurityAndMcpSurface(unittest.TestCase):
                 "linkedin_search_posts",
                 "linkedin_search_companies",
                 "linkedin_search_people",
+                "linkedin_get_post_comments",
             },
         )
+
+    def test_get_post_comments_handler_and_cli_validation(self) -> None:
+        import contextlib
+        import io
+        import json
+        from unittest import mock
+
+        from linkedin_mcp import cli as linkedin_cli
+        from linkedin_mcp import server as srv
+
+        fake_raw = {
+            "url": "https://www.linkedin.com/feed/update/urn:li:activity:7534267833531256832/",
+            "post": {
+                "urn": "urn:li:activity:7534267833531256832",
+                "lines": ["Acme Corp", "1h", "Launching our new sensor."],
+                "links": [{"href": "https://www.linkedin.com/company/acme/", "text": "Acme Corp"}],
+                "engagement_hints": [],
+            },
+            "comments": [
+                {
+                    "urn": "urn:li:comment:99",
+                    "lines": ["Alex Rivera", "30m", "Does it integrate with OPC-UA?"],
+                    "links": [{"href": "https://www.linkedin.com/in/alex-rivera/", "text": "Alex Rivera"}],
+                    "engagement_hints": [],
+                }
+            ],
+        }
+        with mock.patch.object(srv._client, "navigate_and_extract", return_value=fake_raw) as m_nav:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = linkedin_cli.main(["get-post-comments", "urn:li:activity:7534267833531256832", "--json"])
+        self.assertEqual(rc, 0)
+        out = json.loads(buf.getvalue())
+        self.assertTrue(out["ok"])
+        self.assertTrue(out["fetched_at"].endswith("Z"))
+        self.assertEqual(out["comment_count"], 1)
+        self.assertEqual(out["comments"][0]["author_slug"], "alex-rivera")
+        self.assertEqual(m_nav.call_args.args[0], "https://www.linkedin.com/feed/update/urn:li:activity:7534267833531256832/")
+
+        buf_err = io.StringIO()
+        with contextlib.redirect_stdout(buf_err):
+            rc_err = linkedin_cli.main(["get-post-comments", "https://www.linkedin.com/in/not-a-post/", "--json"])
+        self.assertEqual(rc_err, 2)
+        self.assertEqual(json.loads(buf_err.getvalue())["error_type"], "ValueError")
 
     def test_search_people_smart_routing_and_fetched_at(self) -> None:
         import json

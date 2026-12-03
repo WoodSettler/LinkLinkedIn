@@ -106,6 +106,15 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _add_json_flag(p_people)
 
+    p_comments = sub.add_parser(
+        "get-post-comments",
+        help="Read a LinkedIn post and its visible comments by /feed/update/ URL, /posts/ URL, or URN.",
+    )
+    p_comments.add_argument("post_url", help="LinkedIn post URL or urn:li:activity:... / urn:li:ugcPost:... identifier.")
+    p_comments.add_argument("--max-scrolls", type=int, default=1, help="Inner-container scroll steps (0-5).")
+    p_comments.add_argument("--limit", type=int, default=20, help="Max visible comments to return (1-50).")
+    _add_json_flag(p_comments)
+
     return parser
 
 
@@ -145,6 +154,12 @@ def _dispatch(args: argparse.Namespace) -> str:
             max_scrolls=args.max_scrolls,
             limit=args.limit,
             include_anonymous=args.include_anonymous,
+        )
+    if args.command == "get-post-comments":
+        return mcp_handlers.linkedin_get_post_comments(
+            post_url=args.post_url,
+            max_scrolls=args.max_scrolls,
+            limit=args.limit,
         )
     raise ValueError(f"Unknown command: {args.command}")
 

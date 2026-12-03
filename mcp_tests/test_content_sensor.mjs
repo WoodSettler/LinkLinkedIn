@@ -187,4 +187,38 @@ assert.equal(peopleSnap.associated_members, "30,345 associated members");
 assert.equal(peopleSnap.results.length, 2);
 assert.equal(peopleSnap.results[0].links[0].href, "https://www.linkedin.com/in/elena-gomez?miniProfileUrn=123");
 
+// 5. Extracts post and visible comments in auto mode on /feed/update/urn:li:activity:...
+const postCard = makeEl("div", { attrs: { "data-view-name": "feed-full-update" } }, [
+  makeEl("p", {}, [makeText("Acme Corp")]),
+  makeEl("p", {}, [makeText("1h")]),
+  makeEl("p", {}, [makeText("Main post body about greenhouse automation.")]),
+]);
+const commenterAnchor = makeEl("a", { attrs: { href: "https://www.linkedin.com/in/maya-chen/" } }, [
+  makeText("Maya Chen"),
+]);
+const commentArticle = makeEl("article", { attrs: { "data-id": "urn:li:comment:123" } }, [
+  commenterAnchor,
+  makeEl("p", {}, [makeText("20m")]),
+  makeEl("p", {}, [makeText("Great telemetry results!")]),
+]);
+commentArticle.querySelectorAll = (sel) => (sel === "a[href]" ? [commenterAnchor] : []);
+
+const postSection = makeEl("section", {}, [postCard, commentArticle]);
+const postMain = makeEl("main", { rect: { width: 900, height: 700 } }, [postSection]);
+postMain.querySelectorAll = (sel) => {
+  if (sel === "[data-view-name='feed-full-update']") return [postCard];
+  if (sel === "[data-id*='urn:li:comment:']") return [commentArticle];
+  return [];
+};
+sandbox.window.location.href = "https://www.linkedin.com/feed/update/urn:li:activity:7534267833531256832/";
+sandbox.window.location.pathname = "/feed/update/urn:li:activity:7534267833531256832/";
+sandbox.document.querySelector = (sel) => (sel === "main" ? postMain : null);
+
+const commentsSnap = sandbox.__linkedinMcpSensor.extractLinkedIn("auto", { max_comments: 10 });
+assert.equal(commentsSnap.mode, "post_comments");
+assert.equal(commentsSnap.post.lines[0], "Acme Corp");
+assert.equal(commentsSnap.comments.length, 1);
+assert.equal(commentsSnap.comments[0].urn, "urn:li:comment:123");
+assert.equal(commentsSnap.comments[0].links[0].href, "https://www.linkedin.com/in/maya-chen/");
+
 console.log("content_sensor.js DOM denoising & inner-scroller tests PASSED");

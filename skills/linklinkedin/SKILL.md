@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Python 3.10+, Google Chrome with the LinkLinkedIn MV3 extension loaded, and an active logged-in LinkedIn tab.
 metadata:
   brand: LinkLinkedIn
-  version: "2.2.0"
+  version: "2.3.0"
   category: research-intelligence
   standard: agentskills.io/1.0
 ---
@@ -29,6 +29,7 @@ Read clean, multi-language LinkedIn intelligence (EN / ZH / JA / DE / FR / ES / 
 - `linkedin_search_posts(keywords, sort_by="relevance", date_posted="", max_scrolls=2, limit=12)` — Search `/search/results/content/` with named `/in/<slug>/` author links.
 - `linkedin_search_companies(keywords, limit=8)` — Resolve canonical `/company/<slug>/` URLs before deep-reading.
 - `linkedin_search_people(keywords="", company="", max_scrolls=1, limit=10, include_anonymous=False)` — Discover named `/in/<slug>/` employees/decision-makers at a company slug (`/company/<slug>/people/?keywords=...`) or globally (`/search/results/people/`), preserving `extra_lines` for agent-side semantic disambiguation.
+- `linkedin_get_post_comments(post_url, max_scrolls=1, limit=20)` — Read a LinkedIn post (`/feed/update/...`, `/posts/...`, or bare URN) and its visible comments with commenter `/in/<slug>/` links and external URLs (zero clicks).
 
 ### 2. Deterministic `--json` CLI (Direct terminal / sandbox invocation)
 
@@ -41,6 +42,7 @@ linklinkedin-cli get-company <slug-or-url> --json
 linklinkedin-cli search-posts "<keywords>" --sort-by date_posted --date-posted past-week --max-scrolls 2 --limit 10 --json
 linklinkedin-cli search-companies "<company-name>" --limit 8 --json
 linklinkedin-cli search-people "marketing" --company <company-slug-or-url> --max-scrolls 1 --limit 10 --json
+linklinkedin-cli get-post-comments <post-url-or-urn> --max-scrolls 1 --limit 20 --json
 
 # Or directly via the skill-bundled script (no pip install required)
 python skills/linklinkedin/scripts/linklinkedin_cli.py status --json

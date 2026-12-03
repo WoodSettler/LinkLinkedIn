@@ -2,6 +2,13 @@
 
 All notable changes to **LinkLinkedIn** are documented in this file.
 
+## [2.3.0] - 2026-12-03
+
+### Added
+- `linkedin_get_post_comments` / `linklinkedin-cli get-post-comments`: strictly read-only post & visible comments extractor accepting `/feed/update/...`, `/posts/...`, or bare `urn:li:activity:` / `urn:li:ugcPost:` identifiers, returning cleaned post text plus deduplicated commenter `/in/<slug>/` links, `is_author_reply` flags, timestamps, engagement, and external links (zero clicks).
+- Support for `/showcase/<slug>/` LinkedIn brand page URLs alongside `/company/` and `/in/` in `normalize_url` and post/comment parsers.
+- Offline Python & JS unit tests covering both semantic comment containers and 2026 SDUI flat tail comment extraction.
+
 ## [2.2.0] - 2026-12-03
 
 ### Added

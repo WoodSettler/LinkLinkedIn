@@ -50,6 +50,7 @@ UI_CHROME_EXACT = {
     # English
     "connect", "message", "follow", "following", "unfollow", "pending", "more", "contact info",
     "like", "celebrate", "support", "love", "insightful", "funny", "comment", "repost", "send",
+    "reply", "replies", "most relevant", "most recent", "load more comments", "view more comments",
     "share", "save", "report", "copy link", "see more", "...more", "…more", "...see more",
     "…see more", "show more", "show less", "view profile", "subscribe", "visit website",
     "open to", "add profile section", "enhance profile", "resources", "0 notifications",
@@ -57,25 +58,25 @@ UI_CHROME_EXACT = {
     "all", "posts", "comments", "videos", "images", "documents", "articles", "newsletters", "events",
     # Chinese (ZH-CN / ZH-TW)
     "加为好友", "建立联系", "发消息", "发送消息", "关注", "已关注", "取消关注", "更多", "联系方式",
-    "赞", "评论", "转发", "发送", "分享", "保存", "举报", "展开", "收起", "查看更多", "显示更多",
+    "赞", "评论", "回复", "最相关", "最新", "加载更多评论", "转发", "发送", "分享", "保存", "举报", "展开", "收起", "查看更多", "显示更多",
     "查看个人资料", "访问网站", "推广", "赞助", "全部", "动态", "帖子", "文章", "视频", "图片", "文档", "活动",
     # Japanese
     "つながりを申請", "メッセージ", "フォロー", "フォロー中", "その他", "連絡先",
-    "いいね！", "いいね", "コメント", "再投稿", "送信", "もっと見る", "プロフィールを表示", "プロモーション",
+    "いいね！", "いいね", "コメント", "返信", "再投稿", "送信", "もっと見る", "プロフィールを表示", "プロモーション",
     # German
     "vernetzen", "nachricht", "folgen", "gefolgt", "mehr", "kontaktinfo",
-    "gefällt mir", "kommentieren", "teilen", "senden", "mehr anzeigen", "anzeige",
+    "gefällt mir", "kommentieren", "antworten", "teilen", "senden", "mehr anzeigen", "anzeige",
     # French
     "se connecter", "suivre", "suivi", "plus", "coordonnées",
-    "j’aime", "j'aime", "commenter", "republier", "envoyer", "voir plus", "sponsorisé",
+    "j’aime", "j'aime", "commenter", "répondre", "republier", "envoyer", "voir plus", "sponsorisé",
     # Spanish / Portuguese
     "conectar", "enviar mensaje", "mensagem", "seguir", "siguiendo", "seguindo", "más", "mais",
-    "información de contacto", "informações de contato", "recomendar", "gostar", "comentar",
+    "información de contacto", "informações de contato", "recomendar", "gostar", "comentar", "responder",
     "compartir", "compartilhar", "enviar", "ver más", "ver mais", "promocionado", "patrocinado",
     # Dutch / Italian
     "connectie maken", "bericht", "volgen", "volgend", "contactgegevens", "interessant",
     "commentaar", "opnieuw posten", "verzenden", "collegati", "messaggio", "segui", "segui già",
-    "altro", "informazioni di contatto", "consiglia", "commenta", "diffondi", "invia",
+    "altro", "informazioni di contatto", "consiglia", "commenta", "rispondi", "diffondi", "invia",
     # Separators
     "·", "•", "|", "-",
 }
@@ -204,6 +205,15 @@ ANONYMOUS_MEMBER_NAMES = {
     "utente di linkedin",
 }
 
+AUTHOR_BADGE_WORDS = {
+    "author",
+    "作者",
+    "投稿者",
+    "autor",
+    "auteur",
+    "autore",
+}
+
 CURRENT_SUMMARY_RE = re.compile(
     r"^(?:Current|现任|現在|Aktuell|Actuellement|Actual|Atual|Huidig|Attuale)\s*[:：]\s*",
     re.IGNORECASE,
@@ -241,6 +251,9 @@ def normalize_url(url: str) -> str:
         m_co = re.match(r"^(/company/[^/]+)", path, re.IGNORECASE)
         if m_co:
             return f"https://www.linkedin.com{m_co.group(1).rstrip('/')}/"
+        m_sh = re.match(r"^(/showcase/[^/]+)", path, re.IGNORECASE)
+        if m_sh:
+            return f"https://www.linkedin.com{m_sh.group(1).rstrip('/')}/"
         m_upd = re.match(r"^(/feed/update/urn:li:[^/]+)", path, re.IGNORECASE)
         if m_upd:
             return f"https://www.linkedin.com{m_upd.group(1).rstrip('/')}/"
@@ -267,6 +280,22 @@ def resolve_person_slug(profile_or_slug: str) -> str:
             raise ValueError(f"Could not extract /in/<slug> from URL: {raw}")
         return urllib.parse.unquote(m.group(1)).strip("/")
     return raw.strip("/").removeprefix("in/").strip("/")
+
+
+def resolve_post_url(post_url_or_urn: str) -> str:
+    raw = (post_url_or_urn or "").strip()
+    if not raw:
+        raise ValueError("post_url must be a non-empty LinkedIn post URL or activity/ugcPost URN")
+    if raw.startswith("urn:li:activity:") or raw.startswith("urn:li:ugcPost:"):
+        return f"https://www.linkedin.com/feed/update/{raw.strip('/')}/"
+    parsed = urllib.parse.urlparse(raw)
+    host = parsed.netloc.lower()
+    path = parsed.path or ""
+    if parsed.scheme != "https" or host not in {"www.linkedin.com", "linkedin.com"}:
+        raise ValueError(f"Only https://www.linkedin.com post URLs are permitted, got: {raw}")
+    if not (path.startswith("/feed/update/") or path.startswith("/posts/")):
+        raise ValueError(f"Expected a LinkedIn /feed/update/ or /posts/ URL, got: {raw}")
+    return normalize_url(raw)
 
 
 def resolve_company_slug(company_or_slug: str) -> str:
@@ -739,9 +768,9 @@ def parse_posts_stream(raw_feed: Dict[str, Any], limit: int = 15) -> List[Dict[s
             if not href:
                 continue
             low_href = href.lower()
-            if ("/in/" in low_href or "/company/" in low_href) and "/overlay/" not in low_href and "/details/" not in low_href:
+            if ("/in/" in low_href or "/company/" in low_href or "/showcase/" in low_href) and "/overlay/" not in low_href and "/details/" not in low_href:
                 norm = normalize_url(href)
-                if "/in/" in norm or "/company/" in norm:
+                if "/in/" in norm or "/company/" in norm or "/showcase/" in norm:
                     if not author_url:
                         author_url = norm
                         author_type = "person" if "/in/" in norm else "company"
@@ -995,4 +1024,198 @@ def parse_people_search(
         "associated_members": sanitize_line(raw_search.get("associated_members") or ""),
         "anonymous_omitted_count": anonymous_omitted,
         "people": people,
+    }
+
+
+def _parse_single_comment_card(card: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    raw_lines = clean_lines(card.get("lines", []))
+    if not raw_lines:
+        return None
+
+    author_name = ""
+    author_url = ""
+    author_type = ""
+    external_links: List[str] = []
+    seen_ext: set[str] = set()
+
+    for lk in card.get("links", []):
+        href = (lk.get("href") or "").strip()
+        txt = (lk.get("text") or "").strip()
+        if not href:
+            continue
+        low_href = href.lower()
+        if ("/in/" in low_href or "/company/" in low_href or "/showcase/" in low_href) and "/overlay/" not in low_href and "/details/" not in low_href:
+            norm = normalize_url(href)
+            if "/in/" in norm or "/company/" in norm or "/showcase/" in norm:
+                if not author_url:
+                    author_url = norm
+                    author_type = "person" if "/in/" in norm else "company"
+                if not author_name and norm == author_url:
+                    cand = clean_person_name(
+                        re.sub(rf"\s+[\d,.]+[kKmM万]?\+?\s*{FOLLOWERS_TOKEN}.*$", "", txt, flags=re.IGNORECASE)
+                    )
+                    if cand and cand.lower() not in ANONYMOUS_MEMBER_NAMES and cand.lower() != "view profile":
+                        author_name = cand
+        elif "linkedin.com" not in low_href or "lnkd.in" in low_href or "/safety/go" in low_href:
+            clean_ext = normalize_url(href)
+            if clean_ext and not clean_ext.startswith("mailto:") and clean_ext not in seen_ext:
+                seen_ext.add(clean_ext)
+                external_links.append(clean_ext)
+
+    posted_at = ""
+    author_headline = ""
+    is_author_reply = False
+    body_start_idx = 0
+
+    for idx, ln in enumerate(raw_lines[:6]):
+        if ln.lower() in AUTHOR_BADGE_WORDS:
+            is_author_reply = True
+            body_start_idx = max(body_start_idx, idx + 1)
+            continue
+
+        m_packed = PACKED_ACTOR_TIME_RE.match(ln)
+        if m_packed:
+            author_name = author_name or clean_person_name(m_packed.group(1))
+            posted_at = m_packed.group(3).strip()
+            body_start_idx = idx + 1
+            break
+
+        m_time = POST_TIME_RE.match(ln)
+        if m_time:
+            posted_at = m_time.group(1).strip()
+            body_start_idx = idx + 1
+            break
+
+        if not author_name:
+            m_trail = TRAILING_TIME_RE.match(ln)
+            if m_trail:
+                author_name = clean_person_name(m_trail.group(1))
+                posted_at = m_trail.group(2).strip()
+                body_start_idx = idx + 1
+                break
+            author_name = clean_person_name(ln)
+            body_start_idx = max(body_start_idx, idx + 1)
+            continue
+
+        if author_name and clean_person_name(ln).lower() == author_name.lower():
+            body_start_idx = max(body_start_idx, idx + 1)
+            continue
+
+        if FOLLOWERS_ONLY_RE.match(ln):
+            body_start_idx = max(body_start_idx, idx + 1)
+            continue
+
+        has_upcoming_time = any(POST_TIME_RE.match(x) for x in raw_lines[idx + 1 : idx + 4])
+        if has_upcoming_time and not author_headline and len(ln) <= 180:
+            author_headline = ln
+            body_start_idx = max(body_start_idx, idx + 1)
+            continue
+
+        break
+
+    body_lines: List[str] = []
+    for ln in raw_lines[body_start_idx:]:
+        if re.fullmatch(
+            r"\d[\d,.kKmM万]*\s*(?:reactions?|likes?|comments?|replies|reposts?|次?赞|条?评论|条?回复)",
+            ln,
+            re.IGNORECASE,
+        ):
+            continue
+        body_lines.append(ln)
+
+    text = "\n".join(body_lines).strip()
+    if not text:
+        return None
+
+    for m_url in re.findall(r"https?://[^\s<>\"']+", text):
+        cleaned_inline = normalize_url(m_url.rstrip(".,);"))
+        if cleaned_inline and "linkedin.com" not in cleaned_inline.lower() and cleaned_inline not in seen_ext:
+            seen_ext.add(cleaned_inline)
+            external_links.append(cleaned_inline)
+
+    return {
+        "author_name": author_name,
+        "author_slug": _extract_slug_from_url(author_url, "in") if "/in/" in author_url else _extract_slug_from_url(author_url, "company") if "/company/" in author_url else "",
+        "author_type": author_type or ("person" if "/in/" in author_url else "company" if ("/company/" in author_url or "/showcase/" in author_url) else ""),
+        "author_url": author_url,
+        "author_headline": author_headline,
+        "is_author_reply": is_author_reply,
+        "posted_at": posted_at,
+        "text": text,
+        "engagement": parse_engagement(card.get("engagement_hints") or []),
+        "external_links": external_links,
+    }
+
+
+def _split_tail_lines_into_comment_cards(tail_lines: List[str], tail_links: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Splits flat 2026 SDUI tail comment lines (after the main post) into individual comment cards using time anchors."""
+    clean = clean_lines(tail_lines)
+    if not clean:
+        return []
+    time_indices = [i for i, ln in enumerate(clean) if POST_TIME_RE.match(ln)]
+    if not time_indices:
+        return [{"lines": clean, "links": tail_links, "engagement_hints": []}] if len(clean) >= 2 else []
+
+    cards: List[Dict[str, Any]] = []
+    for pos, t_idx in enumerate(time_indices):
+        prev_t = time_indices[pos - 1] if pos > 0 else -1
+        # Look back up to 3 lines before timestamp for author / badge / headline (without crossing previous comment body)
+        start = max(prev_t + 2 if prev_t >= 0 else 0, t_idx - 3)
+        if pos + 1 < len(time_indices):
+            next_t = time_indices[pos + 1]
+            end = max(t_idx + 2, next_t - 3)
+        else:
+            end = len(clean)
+        block = clean[start:end]
+        if len(block) < 2:
+            continue
+        block_low = " ".join(block).lower()
+        matched_links = [
+            lk for lk in tail_links
+            if (lk.get("text") and lk["text"].strip().lower() in block_low)
+        ]
+        cards.append({"lines": block, "links": matched_links, "engagement_hints": []})
+    return cards
+
+
+def parse_post_comments(raw_page: Dict[str, Any], limit: int = 25) -> Dict[str, Any]:
+    """Parses a LinkedIn post detail page into the cleaned post and visible deduplicated comments."""
+    page_url = normalize_url(raw_page.get("url") or "")
+    post_obj: Optional[Dict[str, Any]] = None
+    raw_post = raw_page.get("post")
+    if isinstance(raw_post, dict):
+        parsed_posts = parse_posts_stream({"posts": [raw_post]}, limit=1)
+        if parsed_posts:
+            post_obj = parsed_posts[0]
+            if not post_obj.get("post_url") and page_url:
+                post_obj["post_url"] = page_url
+
+    raw_cards = list(raw_page.get("comments") or [])
+    if not raw_cards and raw_page.get("tail_lines"):
+        raw_cards = _split_tail_lines_into_comment_cards(
+            raw_page.get("tail_lines") or [],
+            raw_page.get("tail_links") or [],
+        )
+
+    comments: List[Dict[str, Any]] = []
+    seen: set[Tuple[str, str]] = set()
+    for card in raw_cards:
+        if len(comments) >= limit:
+            break
+        parsed = _parse_single_comment_card(card)
+        if not parsed:
+            continue
+        if post_obj and not parsed["author_url"] and parsed["author_name"] and parsed["author_name"].lower() == (post_obj.get("author_name") or "").lower():
+            parsed["author_url"] = post_obj.get("author_url", "")
+            parsed["author_type"] = post_obj.get("author_type", "")
+        key = ((parsed["author_url"] or parsed["author_name"]).lower(), parsed["text"][:120].lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        comments.append(parsed)
+
+    return {
+        "post_url": (post_obj or {}).get("post_url") or page_url,
+        "post": post_obj,
+        "comments": comments,
     }

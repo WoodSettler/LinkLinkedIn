@@ -26,7 +26,7 @@ Unlike headless Playwright/Selenium scrapers that require exporting cookies, fig
 
 ```text
 AI Client (Claude Desktop / Cursor / Claude Code / Antigravity)
-   │  MCP over stdio (6 strictly read-only tools)
+   │  MCP over stdio (7 strictly read-only tools)
    ▼
 linkedin_mcp/server.py  ──►  linkedin_mcp/cleaner.py (Pure-function multi-language denoiser)
    │  127.0.0.1 loopback TCP + ephemeral auth_token
@@ -54,6 +54,7 @@ Your Existing Logged-In LinkedIn Tab (fully visible, never hijacks mouse/keyboar
 | `linkedin_search_posts` | Search `/search/results/content/` by topic/keywords with `sort_by` (`relevance` \| `date_posted`), `date_posted` (`past-24h` \| `past-week` \| `past-month`), and `max_scrolls`. Returns clean post body, timestamp, engagement, external links, and real named `/in/<slug>/` author URLs. |
 | `linkedin_search_companies` | Search `/search/results/companies/` by company name to resolve canonical `/company/<slug>/` URLs before deep-reading. |
 | `linkedin_search_people` | Discover named `/in/<slug>/` employees/decision-makers at a company slug (`/company/<slug>/people/?keywords=...`) or globally (`/search/results/people/`), preserving clean `extra_lines` for agent semantic judgment. |
+| `linkedin_get_post_comments` | Read a LinkedIn post (`/feed/update/...`, `/posts/...`, or bare URN) and its visible comments with commenter `/in/<slug>/` URLs, `is_author_reply` badges, and external links (zero clicks). |
 
 ---
 
@@ -143,6 +144,7 @@ linklinkedin-cli get-company <slug-or-url> --json
 linklinkedin-cli search-posts "<keywords>" --sort-by date_posted --date-posted past-week --json
 linklinkedin-cli search-companies "<company-name>" --json
 linklinkedin-cli search-people "marketing" --company <company-slug-or-url> --json
+linklinkedin-cli get-post-comments <post-url-or-urn> --json
 
 # Or directly from the repo without pip install:
 python skills/linklinkedin/scripts/linklinkedin_cli.py status --json

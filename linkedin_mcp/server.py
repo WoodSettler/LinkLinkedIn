@@ -25,9 +25,11 @@ from linkedin_mcp.cleaner import (
     parse_company_search,
     parse_people_search,
     parse_person_profile,
+    parse_post_comments,
     parse_posts_stream,
     resolve_company_slug,
     resolve_person_slug,
+    resolve_post_url,
 )
 
 mcp = _MCPServer(
@@ -320,6 +322,47 @@ def linkedin_search_people(
                 "count": len(people),
                 "anonymous_omitted_count": parsed["anonymous_omitted_count"],
                 "people": people,
+            }
+        )
+    except Exception as exc:
+        return _error_payload(exc)
+
+
+@mcp.tool()
+def linkedin_get_post_comments(
+    post_url: str,
+    max_scrolls: int = 1,
+    limit: int = 20,
+) -> str:
+    """Read a LinkedIn post and its visible comments (strictly read-only, zero clicks).
+
+    Accepts a canonical `/feed/update/urn:li:.../` URL, a `/posts/...` URL, or a bare
+    `urn:li:activity:...` / `urn:li:ugcPost:...` identifier. Returns the cleaned post body
+    plus deduplicated visible comments with commenter `/in/<slug>/` links and external URLs
+    so the calling agent can analyze buyer pain points and active discussants.
+    """
+    try:
+        target_url = resolve_post_url(post_url)
+        bounded_scrolls = max(0, min(int(max_scrolls), 5))
+        bounded_limit = max(1, min(int(limit), 50))
+
+        raw = _client.navigate_and_extract(
+            target_url,
+            mode="post_comments",
+            scroll_steps=bounded_scrolls,
+            scroll_delta_y=950,
+            options={"max_comments": bounded_limit + 10},
+        )
+        parsed = parse_post_comments(raw, limit=bounded_limit)
+        comments = parsed["comments"]
+        return _as_json(
+            {
+                "ok": True,
+                "fetched_at": _utc_now_iso(),
+                "post_url": parsed["post_url"] or target_url,
+                "post": parsed["post"],
+                "comment_count": len(comments),
+                "comments": comments,
             }
         )
     except Exception as exc:
