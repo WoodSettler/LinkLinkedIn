@@ -1,0 +1,26 @@
+# Local runtime secrets & endpoints (NEVER commit)
+data/
+*.env
+.env*
+
+# Generated machine-specific Native Messaging host configs
+scout/web_adapter/.python_exe
+scout/web_adapter/com.local.lead_scout_host.json
+scout/web_adapter/run_host.sh
+
+# Python & packaging artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

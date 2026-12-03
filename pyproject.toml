@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "linklinkedin"
+version = "2.0.0"
+description = "Thin, strictly read-only LinkedIn MCP Server over a Chrome MV3 Native Messaging bridge — clean, zero-UI-noise structured intelligence."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+  { name = "LinkLinkedIn Contributors" }
+]
+keywords = ["linkedin", "mcp", "model-context-protocol", "chrome-extension", "read-only", "ai-agent"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+  "mcp>=1.2.0",
+]
+
+[project.scripts]
+linklinkedin-mcp = "linkedin_mcp.server:main"
+linklinkedin-install-host = "scout.web_adapter.install_host:main"
+
+[tool.setuptools.packages.find]
+include = ["linkedin_mcp*", "scout*"]
