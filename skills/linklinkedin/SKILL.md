@@ -1,11 +1,11 @@
 ---
 name: linklinkedin
-description: Read structured, zero-UI-noise LinkedIn person profiles, company profiles, company search results, and topic posts via a local Chrome MV3 Native Messaging bridge and MCP/JSON CLI. Use when researching known people or companies or searching LinkedIn content streams in a strictly read-only workflow. Do not use for sending messages, connection requests, reactions, automated outreach, or bulk scraping.
+description: Read structured, zero-UI-noise LinkedIn person profiles, company profiles, people/decision-maker discovery, company search results, and topic posts via a local Chrome MV3 Native Messaging bridge and MCP/JSON CLI. Use when researching known people or companies, finding company employees, or searching LinkedIn content streams in a strictly read-only workflow. Do not use for sending messages, connection requests, reactions, automated outreach, or bulk scraping.
 license: MIT
 compatibility: Requires Python 3.10+, Google Chrome with the LinkLinkedIn MV3 extension loaded, and an active logged-in LinkedIn tab.
 metadata:
   brand: LinkLinkedIn
-  version: "2.1.0"
+  version: "2.2.0"
   category: research-intelligence
   standard: agentskills.io/1.0
 ---
@@ -28,6 +28,7 @@ Read clean, multi-language LinkedIn intelligence (EN / ZH / JA / DE / FR / ES / 
 - `linkedin_get_company(company, include_posts=False, max_posts=5)` — Fetch a cleaned company `/about/` profile by slug or `/company/` URL.
 - `linkedin_search_posts(keywords, sort_by="relevance", date_posted="", max_scrolls=2, limit=12)` — Search `/search/results/content/` with named `/in/<slug>/` author links.
 - `linkedin_search_companies(keywords, limit=8)` — Resolve canonical `/company/<slug>/` URLs before deep-reading.
+- `linkedin_search_people(keywords="", company="", max_scrolls=1, limit=10, include_anonymous=False)` — Discover named `/in/<slug>/` employees/decision-makers at a company slug (`/company/<slug>/people/?keywords=...`) or globally (`/search/results/people/`), preserving `extra_lines` for agent-side semantic disambiguation.
 
 ### 2. Deterministic `--json` CLI (Direct terminal / sandbox invocation)
 
@@ -39,6 +40,7 @@ linklinkedin-cli get-person <slug-or-url> --include-experience-detail --include-
 linklinkedin-cli get-company <slug-or-url> --json
 linklinkedin-cli search-posts "<keywords>" --sort-by date_posted --date-posted past-week --max-scrolls 2 --limit 10 --json
 linklinkedin-cli search-companies "<company-name>" --limit 8 --json
+linklinkedin-cli search-people "marketing" --company <company-slug-or-url> --max-scrolls 1 --limit 10 --json
 
 # Or directly via the skill-bundled script (no pip install required)
 python skills/linklinkedin/scripts/linklinkedin_cli.py status --json
@@ -49,6 +51,7 @@ Exit codes: `0` success (`ok: true`), `1` bridge/challenge error (`ok: false`), 
 ## Recommended Workflow (One Section = One Navigation)
 
 1. Run `linkedin_status` (or `linklinkedin-cli status --json`) first if unsure whether the Chrome bridge and logged-in LinkedIn tab are ready.
-2. When given only a company name, call `linkedin_search_companies` first to confirm the canonical `/company/<slug>/` before calling `linkedin_get_company`.
-3. Keep `include_experience_detail=False` and `include_posts=False` by default on `linkedin_get_person` / `linkedin_get_company`; enable them only when full tenure history or recent posts are actually needed.
-4. On any `challenge_gate` response, halt immediately without retrying in a loop.
+2. When given only a company name, call `linkedin_search_companies` first to confirm the canonical `/company/<slug>/`, then pass that slug to `linkedin_get_company` and `linkedin_search_people(..., company="<slug>")`.
+3. Treat `linkedin_search_people` output as denoised raw candidates: inspect `headline`, `current_summary`, and `extra_lines` with your own judgment (distinguishing current vs. past roles, trying synonym role keywords if results are sparse) before calling `linkedin_get_person` on the highest-value targets.
+4. Keep `include_experience_detail=False` and `include_posts=False` by default on `linkedin_get_person` / `linkedin_get_company`; enable them only when full tenure history or recent posts are actually needed.
+5. On any `challenge_gate` response, halt immediately without retrying in a loop.

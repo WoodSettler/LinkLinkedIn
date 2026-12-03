@@ -192,6 +192,32 @@ COMPANY_DT_MAP = {
     "specialties": ("specialties", "领域", "专长", "専門分野", "spezialgebiete", "spécialisations", "especialidades", "specialismen", "specializzazioni"),
 }
 
+ANONYMOUS_MEMBER_NAMES = {
+    "linkedin member",
+    "领英会员",
+    "linkedin メンバー",
+    "linkedin-mitglied",
+    "utilisateur linkedin",
+    "miembro de linkedin",
+    "usuário do linkedin",
+    "linkedin-lid",
+    "utente di linkedin",
+}
+
+CURRENT_SUMMARY_RE = re.compile(
+    r"^(?:Current|现任|現在|Aktuell|Actuellement|Actual|Atual|Huidig|Attuale)\s*[:：]\s*",
+    re.IGNORECASE,
+)
+
+
+def _extract_slug_from_url(url: str, kind: str) -> str:
+    if not url:
+        return ""
+    try:
+        return resolve_person_slug(url) if kind == "in" else resolve_company_slug(url)
+    except ValueError:
+        return ""
+
 
 def normalize_url(url: str) -> str:
     """Canonicalizes LinkedIn URLs and strips tracking query parameters from external links."""
@@ -586,6 +612,7 @@ def parse_person_profile(
             current_company = m_at.group(2).strip(" |-·,")
 
     result: Dict[str, Any] = {
+        "slug": _extract_slug_from_url(url, "in"),
         "profile_url": url,
         "name": name,
         "headline": headline,
@@ -663,6 +690,7 @@ def parse_company_profile(
                     tagline = ln
 
     result: Dict[str, Any] = {
+        "slug": _extract_slug_from_url(url, "company"),
         "company_url": url,
         "name": name,
         "tagline": tagline,
@@ -858,6 +886,7 @@ def parse_company_search(raw_search: Dict[str, Any], limit: int = 10) -> List[Di
 
         out.append(
             {
+                "slug": _extract_slug_from_url(company_url, "company"),
                 "name": name,
                 "company_url": company_url,
                 "industry_and_location": meta,
@@ -867,3 +896,103 @@ def parse_company_search(raw_search: Dict[str, Any], limit: int = 10) -> List[Di
         )
 
     return out
+
+
+def parse_people_search(
+    raw_search: Dict[str, Any],
+    limit: int = 15,
+    include_anonymous: bool = False,
+) -> Dict[str, Any]:
+    """Extracts deduplicated people search candidates while preserving clean extra_lines for Agent judgment."""
+    people: List[Dict[str, Any]] = []
+    seen_urls: set[str] = set()
+    seen_anon: set[Tuple[str, str]] = set()
+    anonymous_omitted = 0
+
+    for card in raw_search.get("results", []):
+        profile_url = ""
+        name_candidates: List[str] = []
+        for lk in card.get("links", []):
+            href = (lk.get("href") or "").strip()
+            low_href = href.lower()
+            if "/in/" in low_href and "/overlay/" not in low_href and "/details/" not in low_href:
+                norm = normalize_url(href)
+                if "/in/" in norm:
+                    if not profile_url:
+                        profile_url = norm
+                    cand = clean_person_name(lk.get("text") or "")
+                    if cand and cand.lower() not in ANONYMOUS_MEMBER_NAMES and len(cand) <= 80:
+                        name_candidates.append(cand)
+
+        lines = clean_lines(card.get("lines", []))
+        if not lines and not profile_url:
+            continue
+
+        name = min(name_candidates, key=len) if name_candidates else ""
+        if not name and lines:
+            name = clean_person_name(lines[0])
+
+        is_anonymous = (not profile_url) or (name.lower() in ANONYMOUS_MEMBER_NAMES)
+        if is_anonymous:
+            profile_url = ""
+            if not include_anonymous:
+                anonymous_omitted += 1
+                continue
+
+        if profile_url:
+            if profile_url in seen_urls:
+                continue
+            seen_urls.add(profile_url)
+
+        rest: List[str] = []
+        for idx, ln in enumerate(lines):
+            if idx == 0 and name and clean_person_name(ln).lower() == name.lower():
+                continue
+            if DEGREE_BADGE_RE.fullmatch(ln) or PRONOUN_RE.fullmatch(ln):
+                continue
+            if FOLLOWERS_ONLY_RE.match(ln):
+                continue
+            rest.append(ln)
+
+        headline = ""
+        location = ""
+        current_summary = ""
+        extra_lines: List[str] = []
+
+        for ln in rest:
+            if not headline:
+                headline = ln
+            elif not current_summary and CURRENT_SUMMARY_RE.match(ln):
+                current_summary = ln
+            elif not location and len(ln) <= 80 and not ln.endswith(".") and LOCATION_HINT_RE.search(ln):
+                location = ln
+            else:
+                extra_lines.append(ln)
+
+        if is_anonymous:
+            anon_key = (headline.lower(), current_summary.lower())
+            if anon_key in seen_anon:
+                continue
+            seen_anon.add(anon_key)
+
+        if len(people) >= limit:
+            continue
+
+        people.append(
+            {
+                "name": name,
+                "slug": _extract_slug_from_url(profile_url, "in") if profile_url else "",
+                "profile_url": profile_url,
+                "headline": headline,
+                "location": location,
+                "current_summary": current_summary,
+                "extra_lines": extra_lines,
+                "is_anonymous": is_anonymous,
+            }
+        )
+
+    return {
+        "associated_members": sanitize_line(raw_search.get("associated_members") or ""),
+        "anonymous_omitted_count": anonymous_omitted,
+        "people": people,
+    }

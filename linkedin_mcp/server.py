@@ -9,7 +9,9 @@ Focused exclusively on two high-signal read workflows:
 from __future__ import annotations
 
 import json
+import re
 import urllib.parse
+from datetime import datetime, timezone
 from typing import Any, Dict
 
 try:
@@ -21,6 +23,7 @@ from linkedin_mcp.bridge_client import BridgeError, ChallengeGateError, LinkedIn
 from linkedin_mcp.cleaner import (
     parse_company_profile,
     parse_company_search,
+    parse_people_search,
     parse_person_profile,
     parse_posts_stream,
     resolve_company_slug,
@@ -39,6 +42,12 @@ mcp = _MCPServer(
 )
 
 _client = LinkedInBridgeClient()
+
+_COMPANY_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$")
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def _as_json(payload: Dict[str, Any]) -> str:
@@ -70,6 +79,7 @@ def linkedin_status() -> str:
         return _as_json(
             {
                 "ok": True,
+                "fetched_at": _utc_now_iso(),
                 "tab_id": tab.get("tab_id"),
                 "url": probe.get("url") or tab.get("url"),
                 "title": probe.get("title") or tab.get("title"),
@@ -123,7 +133,7 @@ def linkedin_get_person(
             posts_raw=posts_raw,
             max_posts=max(1, min(max_posts, 20)),
         )
-        return _as_json({"ok": True, "person": cleaned})
+        return _as_json({"ok": True, "fetched_at": _utc_now_iso(), "person": cleaned})
     except Exception as exc:
         return _error_payload(exc)
 
@@ -161,7 +171,7 @@ def linkedin_get_company(
             posts_raw=posts_raw,
             max_posts=max(1, min(max_posts, 20)),
         )
-        return _as_json({"ok": True, "company": cleaned})
+        return _as_json({"ok": True, "fetched_at": _utc_now_iso(), "company": cleaned})
     except Exception as exc:
         return _error_payload(exc)
 
@@ -215,6 +225,7 @@ def linkedin_search_posts(
         return _as_json(
             {
                 "ok": True,
+                "fetched_at": _utc_now_iso(),
                 "query": q,
                 "sort_by": sort_norm,
                 "date_posted": date_norm or None,
@@ -243,7 +254,74 @@ def linkedin_search_companies(keywords: str, limit: int = 8) -> str:
             options={"max_results": bounded_limit + 4},
         )
         companies = parse_company_search(raw, limit=bounded_limit)
-        return _as_json({"ok": True, "query": q, "count": len(companies), "companies": companies})
+        return _as_json({"ok": True, "fetched_at": _utc_now_iso(), "query": q, "count": len(companies), "companies": companies})
+    except Exception as exc:
+        return _error_payload(exc)
+
+
+@mcp.tool()
+def linkedin_search_people(
+    keywords: str = "",
+    company: str = "",
+    max_scrolls: int = 1,
+    limit: int = 10,
+    include_anonymous: bool = False,
+) -> str:
+    """Search LinkedIn people or discover employees/decision-makers at a target company (strictly read-only).
+
+    Smart read-only routing:
+    - When `company` is a canonical company slug (e.g., 'microsoft') or `/company/<slug>/` URL,
+      navigates directly to `/company/<slug>/people/` (with `?keywords=...` if `keywords` is set),
+      which surfaces real named `/in/<slug>/` profiles associated with that company.
+    - Otherwise navigates to `/search/results/people/?keywords=...`.
+    - Returns cleaned candidate cards with `extra_lines` preserved so the calling agent can perform
+      semantic role/current-vs-past disambiguation before calling `linkedin_get_person`.
+    """
+    try:
+        q = (keywords or "").strip()
+        co = (company or "").strip()
+        if not q and not co:
+            raise ValueError("At least one of 'keywords' or 'company' must be non-empty")
+
+        bounded_scrolls = max(0, min(int(max_scrolls), 5))
+        bounded_limit = max(1, min(int(limit), 25))
+
+        route_used = "global_people_search"
+        resolved_company_slug = ""
+
+        if co and ("linkedin.com/company/" in co.lower() or _COMPANY_SLUG_RE.match(co)):
+            resolved_company_slug = resolve_company_slug(co)
+            route_used = "company_people"
+            url = f"https://www.linkedin.com/company/{urllib.parse.quote(resolved_company_slug)}/people/"
+            if q:
+                url = f"{url}?{urllib.parse.urlencode({'keywords': q})}"
+        else:
+            combined_q = " ".join(part for part in (co, q) if part).strip()
+            url = f"https://www.linkedin.com/search/results/people/?{urllib.parse.urlencode({'keywords': combined_q})}"
+
+        raw = _client.navigate_and_extract(
+            url,
+            mode="people_search",
+            scroll_steps=bounded_scrolls,
+            scroll_delta_y=950,
+            options={"max_results": bounded_limit + 15},
+        )
+        parsed = parse_people_search(raw, limit=bounded_limit, include_anonymous=bool(include_anonymous))
+        people = parsed["people"]
+        return _as_json(
+            {
+                "ok": True,
+                "fetched_at": _utc_now_iso(),
+                "route_used": route_used,
+                "url": raw.get("url") or url,
+                "query": q or None,
+                "company": resolved_company_slug or (co or None),
+                "associated_members": parsed["associated_members"] or None,
+                "count": len(people),
+                "anonymous_omitted_count": parsed["anonymous_omitted_count"],
+                "people": people,
+            }
+        )
     except Exception as exc:
         return _error_payload(exc)
 

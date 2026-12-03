@@ -13,6 +13,7 @@ from linkedin_mcp.cleaner import (
     parse_company_profile,
     parse_company_search,
     parse_engagement,
+    parse_people_search,
     parse_person_profile,
     parse_posts_stream,
     resolve_company_slug,
@@ -140,6 +141,7 @@ class TestLinkedInCleaner(unittest.TestCase):
         }
 
         prof = parse_person_profile(overview_raw, experience_raw=experience_raw)
+        self.assertEqual(prof["slug"], "alex-rivera")
         self.assertEqual(prof["profile_url"], "https://www.linkedin.com/in/alex-rivera/")
         self.assertEqual(prof["name"], "Alex Rivera")
         self.assertEqual(prof["headline"], "VP of Product & Sustainability at Acme AgTech")
@@ -185,6 +187,7 @@ class TestLinkedInCleaner(unittest.TestCase):
             ],
         }
         co = parse_company_profile(about_raw)
+        self.assertEqual(co["slug"], "acme-agtech")
         self.assertEqual(co["company_url"], "https://www.linkedin.com/company/acme-agtech/")
         self.assertEqual(co["name"], "Acme AgTech")
         self.assertEqual(co["industry"], "Industrial Automation")
@@ -256,6 +259,7 @@ class TestLinkedInCleaner(unittest.TestCase):
         }
         res = parse_company_search(raw)
         self.assertEqual(len(res), 1)
+        self.assertEqual(res[0]["slug"], "acme-agtech")
         self.assertEqual(res[0]["company_url"], "https://www.linkedin.com/company/acme-agtech/")
         self.assertEqual(res[0]["followers"], "12K followers")
         self.assertEqual(res[0]["summary"], "Smart crop telemetry.")
@@ -478,6 +482,71 @@ class TestLinkedInCleaner(unittest.TestCase):
         self.assertEqual(parse_engagement(["28 次赞", "5 条评论", "2 次转发"]), {"reactions": 28, "comments": 5, "reposts": 2})
         self.assertEqual(parse_engagement(["120 件のリアクション", "9 件のコメント"]), {"reactions": 120, "comments": 9, "reposts": None})
 
+    def test_people_search_company_and_global_sdui_fixtures(self) -> None:
+        company_people_raw = {
+            "url": "https://www.linkedin.com/company/acme-agtech/people/?keywords=marketing",
+            "associated_members": "120 associated members",
+            "results": [
+                {
+                    "lines": ["Elena Gomez • 2nd", "VP of Marketing at Acme AgTech", "Amsterdam, Netherlands", "Connect"],
+                    "links": [
+                        {"href": "https://www.linkedin.com/in/elena-gomez?miniProfileUrn=urn:li:1", "text": ""},
+                        {"href": "https://www.linkedin.com/in/elena-gomez?miniProfileUrn=urn:li:1", "text": "Elena Gomez"},
+                    ],
+                },
+                {
+                    "lines": ["LinkedIn Member", "Brand Marketing Director"],
+                    "links": [],
+                },
+                {
+                    "lines": ["领英会员", "市场总监"],
+                    "links": [],
+                },
+                {
+                    "lines": [
+                        "Kenji Sato • 3rd+",
+                        "Ex-Marketing Manager at Acme AgTech | Growth Lead",
+                        "Tokyo, Japan",
+                        "Past: Marketing Manager at Acme AgTech",
+                        "Talks about #agtech and #robotics",
+                    ],
+                    "links": [{"href": "https://www.linkedin.com/in/kenji-sato/?lipi=abc", "text": "Kenji Sato"}],
+                },
+            ],
+        }
+        parsed = parse_people_search(company_people_raw, limit=10, include_anonymous=False)
+        self.assertEqual(parsed["associated_members"], "120 associated members")
+        self.assertEqual(parsed["anonymous_omitted_count"], 2)
+        self.assertEqual(len(parsed["people"]), 2)
+        self.assertEqual(parsed["people"][0]["slug"], "elena-gomez")
+        self.assertEqual(parsed["people"][0]["profile_url"], "https://www.linkedin.com/in/elena-gomez/")
+        self.assertEqual(parsed["people"][0]["location"], "Amsterdam, Netherlands")
+        self.assertFalse(parsed["people"][0]["is_anonymous"])
+        # Preserves Past/extra_lines cleanly for calling-agent semantic disambiguation
+        self.assertEqual(parsed["people"][1]["slug"], "kenji-sato")
+        self.assertIn("Past: Marketing Manager at Acme AgTech", parsed["people"][1]["extra_lines"])
+        self.assertIn("Talks about #agtech and #robotics", parsed["people"][1]["extra_lines"])
+
+        parsed_with_anon = parse_people_search(company_people_raw, limit=10, include_anonymous=True)
+        self.assertEqual(parsed_with_anon["anonymous_omitted_count"], 0)
+        self.assertEqual(len(parsed_with_anon["people"]), 4)
+        self.assertTrue(parsed_with_anon["people"][1]["is_anonymous"])
+        self.assertEqual(parsed_with_anon["people"][1]["profile_url"], "")
+
+        global_zh_raw = {
+            "url": "https://www.linkedin.com/search/results/people/?keywords=Acme",
+            "results": [
+                {
+                    "lines": ["林敏 • 2度", "华东区市场总监", "上海", "现任：市场总监 - 示例农业科技"],
+                    "links": [{"href": "https://www.linkedin.com/in/min-lin/?trk=search", "text": "林敏"}],
+                }
+            ],
+        }
+        zh_res = parse_people_search(global_zh_raw, limit=5)
+        self.assertEqual(zh_res["people"][0]["name"], "林敏")
+        self.assertEqual(zh_res["people"][0]["location"], "上海")
+        self.assertEqual(zh_res["people"][0]["current_summary"], "现任：市场总监 - 示例农业科技")
+
 
 class TestSecurityAndMcpSurface(unittest.TestCase):
     def test_url_allowlist(self) -> None:
@@ -490,7 +559,7 @@ class TestSecurityAndMcpSurface(unittest.TestCase):
     def test_fixed_extension_id_preserved(self) -> None:
         self.assertEqual(derive_extension_id(REPO_ROOT / "extension-mv3" / "manifest.json"), "elbpkghnandifodfdaflccepfchdphie")
 
-    def test_mcp_exposes_strictly_five_readonly_tools(self) -> None:
+    def test_mcp_exposes_strictly_six_readonly_tools(self) -> None:
         tools = asyncio.run(mcp.list_tools())
         names = {t.name for t in tools}
         self.assertEqual(
@@ -501,8 +570,44 @@ class TestSecurityAndMcpSurface(unittest.TestCase):
                 "linkedin_get_company",
                 "linkedin_search_posts",
                 "linkedin_search_companies",
+                "linkedin_search_people",
             },
         )
+
+    def test_search_people_smart_routing_and_fetched_at(self) -> None:
+        import json
+        from unittest import mock
+
+        from linkedin_mcp import server as srv
+
+        fake_raw = {
+            "url": "https://www.linkedin.com/company/acme-agtech/people/?keywords=marketing",
+            "associated_members": "50 associated members",
+            "results": [
+                {
+                    "lines": ["Elena Gomez", "VP of Marketing"],
+                    "links": [{"href": "https://www.linkedin.com/in/elena-gomez/", "text": "Elena Gomez"}],
+                }
+            ],
+        }
+        with mock.patch.object(srv._client, "navigate_and_extract", return_value=fake_raw) as m_nav:
+            out = json.loads(srv.linkedin_search_people(keywords="marketing", company="acme-agtech", limit=5))
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["route_used"], "company_people")
+        self.assertTrue(out["fetched_at"].endswith("Z"))
+        self.assertEqual(out["count"], 1)
+        called_url = m_nav.call_args.args[0]
+        self.assertEqual(called_url, "https://www.linkedin.com/company/acme-agtech/people/?keywords=marketing")
+
+        with mock.patch.object(srv._client, "navigate_and_extract", return_value={"url": "https://www.linkedin.com/search/results/people/?keywords=Acme+AgTech+marketing", "results": []}) as m_nav2:
+            out2 = json.loads(srv.linkedin_search_people(keywords="marketing", company="Acme AgTech", limit=5))
+        self.assertTrue(out2["ok"])
+        self.assertEqual(out2["route_used"], "global_people_search")
+        self.assertIn("/search/results/people/", m_nav2.call_args.args[0])
+
+        err_out = json.loads(srv.linkedin_search_people(keywords=" ", company=" "))
+        self.assertFalse(err_out["ok"])
+        self.assertEqual(err_out["error_type"], "ValueError")
 
     def test_mcp_server_shim_exports_same_instance(self) -> None:
         from linkedin_mcp import mcp_server

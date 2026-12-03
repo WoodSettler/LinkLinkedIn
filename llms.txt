@@ -15,9 +15,9 @@
 
 - [skills/linklinkedin/SKILL.md](skills/linklinkedin/SKILL.md): `agentskills.io`-compliant Agent Skill for Claude Code, Codex, Cursor, Antigravity, and GitHub Copilot.
 - [skills/linklinkedin/scripts/linklinkedin_cli.py](skills/linklinkedin/scripts/linklinkedin_cli.py): Skill-bundled wrapper delegating to the deterministic `--json` CLI.
-- [linkedin_mcp/cli.py](linkedin_mcp/cli.py): Deterministic `--json` CLI (`status`, `get-person`, `get-company`, `search-posts`, `search-companies`).
+- [linkedin_mcp/cli.py](linkedin_mcp/cli.py): Deterministic `--json` CLI (`status`, `get-person`, `get-company`, `search-posts`, `search-companies`, `search-people`).
 - [linkedin_mcp/mcp_server.py](linkedin_mcp/mcp_server.py): Standard MCP stdio entrypoint delegating to `linkedin_mcp/server.py`.
-- [linkedin_mcp/server.py](linkedin_mcp/server.py): FastMCP / MCP stdio server exposing 5 strictly read-only tools.
+- [linkedin_mcp/server.py](linkedin_mcp/server.py): FastMCP / MCP stdio server exposing 6 strictly read-only tools.
 
 ## Core Implementation & Architecture
 

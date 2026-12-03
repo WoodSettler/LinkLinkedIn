@@ -42,6 +42,15 @@ function makeEl(tag, opts = {}, children = []) {
     querySelectorAll() {
       return [];
     },
+    closest(sel) {
+      let cur = this;
+      const target = sel.toUpperCase();
+      while (cur) {
+        if (cur.tagName === target) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    },
     contains(other) {
       if (other === this) return true;
       return this.childNodes.some((c) => c.nodeType === 1 && c.contains(other));
@@ -145,5 +154,37 @@ assert.equal(scroller, innerScroller);
 sandbox.window.location.pathname = "/checkpoint/challenge/123";
 const ch = sandbox.__linkedinMcpSensor.detectChallenge();
 assert.equal(ch.detected, true);
+
+// 4. Extracts company people cards in auto mode on /company/<slug>/people/
+const statsHeading = makeEl("h2", {}, [makeText("30,345 associated members")]);
+const statsSection = makeEl("section", {}, [statsHeading]);
+statsSection.querySelectorAll = (sel) => (sel === "h1, h2" ? [statsHeading] : []);
+
+const personAnchor = makeEl("a", { attrs: { href: "https://www.linkedin.com/in/elena-gomez?miniProfileUrn=123" } }, [
+  makeText("Elena Gomez"),
+]);
+const personSection = makeEl("section", {}, [
+  personAnchor,
+  makeEl("div", {}, [makeText("VP of Marketing at Acme")]),
+]);
+personSection.querySelector = (sel) => (sel === "a[href*='/in/']" ? personAnchor : null);
+personSection.querySelectorAll = (sel) => (sel === "a[href]" ? [personAnchor] : []);
+
+const anonSection = makeEl("section", {}, [
+  makeEl("div", {}, [makeText("LinkedIn Member")]),
+  makeEl("div", {}, [makeText("Marketing Director")]),
+]);
+
+const peopleMain = makeEl("main", { rect: { width: 900, height: 700 } }, [statsSection, personSection, anonSection]);
+peopleMain.querySelectorAll = (sel) => (sel === "section" ? [statsSection, personSection, anonSection] : []);
+sandbox.window.location.href = "https://www.linkedin.com/company/acme/people/?keywords=marketing";
+sandbox.window.location.pathname = "/company/acme/people/";
+sandbox.document.querySelector = (sel) => (sel === "main" ? peopleMain : null);
+
+const peopleSnap = sandbox.__linkedinMcpSensor.extractLinkedIn("auto", { max_results: 10 });
+assert.equal(peopleSnap.mode, "people_search");
+assert.equal(peopleSnap.associated_members, "30,345 associated members");
+assert.equal(peopleSnap.results.length, 2);
+assert.equal(peopleSnap.results[0].links[0].href, "https://www.linkedin.com/in/elena-gomez?miniProfileUrn=123");
 
 console.log("content_sensor.js DOM denoising & inner-scroller tests PASSED");

@@ -91,6 +91,21 @@ def _build_parser() -> argparse.ArgumentParser:
     p_companies.add_argument("--limit", type=int, default=8, help="Max company results (1-20).")
     _add_json_flag(p_companies)
 
+    p_people = sub.add_parser(
+        "search-people",
+        help="Search LinkedIn people or discover employees/decision-makers at a company slug/URL.",
+    )
+    p_people.add_argument("keywords", nargs="?", default="", help="Role or search keywords (optional when --company is set).")
+    p_people.add_argument("--company", default="", help="Company slug, /company/ URL, or company name.")
+    p_people.add_argument("--max-scrolls", type=int, default=1, help="Inner-container scroll steps (0-5).")
+    p_people.add_argument("--limit", type=int, default=10, help="Max people results to return (1-25).")
+    p_people.add_argument(
+        "--include-anonymous",
+        action="store_true",
+        help="Include obfuscated 'LinkedIn Member' cards without /in/ URLs.",
+    )
+    _add_json_flag(p_people)
+
     return parser
 
 
@@ -122,6 +137,14 @@ def _dispatch(args: argparse.Namespace) -> str:
         return mcp_handlers.linkedin_search_companies(
             keywords=args.keywords,
             limit=args.limit,
+        )
+    if args.command == "search-people":
+        return mcp_handlers.linkedin_search_people(
+            keywords=args.keywords,
+            company=args.company,
+            max_scrolls=args.max_scrolls,
+            limit=args.limit,
+            include_anonymous=args.include_anonymous,
         )
     raise ValueError(f"Unknown command: {args.command}")
 

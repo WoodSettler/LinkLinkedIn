@@ -563,10 +563,103 @@
     };
   }
 
+  function extractPeopleSearch(maxResults = 30) {
+    const main = getMainRoot();
+    const pathname = (window.location.pathname || "").toLowerCase();
+    const isCompanyPeople = /\/company\/[^/]+\/people/.test(pathname);
+    const results = [];
+    const seenContainers = new Set();
+    let associatedMembers = "";
+
+    function pushCard(card) {
+      if (!card || seenContainers.has(card) || card === main || isHiddenOrSrOnly(card)) return;
+      for (const existing of seenContainers) {
+        if (existing.contains(card)) return;
+      }
+      const lines = extractCleanLines(card, 16);
+      const links = extractLinks(card, 8);
+      if (lines.length === 0 && links.length === 0) return;
+      seenContainers.add(card);
+      results.push({ lines, links });
+    }
+
+    if (isCompanyPeople) {
+      const rawSections = Array.from(main.querySelectorAll("section")).filter((s) => !isHiddenOrSrOnly(s));
+      for (let i = 0; i < rawSections.length && results.length < maxResults; i += 1) {
+        const sec = rawSections[i];
+        const parentSec = sec.parentElement ? sec.parentElement.closest("section") : null;
+        if (parentSec && main.contains(parentSec)) continue;
+        const heading = extractSectionHeading(sec);
+        if (heading) {
+          if (/\d[\d,.]*\s*(?:associated\s+members?|employees?|名员工|位员工|关联成员|人の社員|beschäftigte|employés|empleados)/i.test(heading)) {
+            associatedMembers = heading;
+          }
+          continue;
+        }
+        const hasProfileLink = Boolean(sec.querySelector("a[href*='/in/']"));
+        const lines = extractCleanLines(sec, 12);
+        if (hasProfileLink || (lines.length >= 2 && lines.length <= 10)) {
+          pushCard(sec);
+        }
+      }
+    }
+
+    if (results.length === 0) {
+      // Priority 1: Named /in/ links inside standard listitem/li/card containers
+      const profileLinks = main.querySelectorAll("a[href*='/in/']");
+      for (let i = 0; i < profileLinks.length && results.length < maxResults; i += 1) {
+        const a = profileLinks[i];
+        if (isHiddenOrSrOnly(a)) continue;
+        const card =
+          a.closest("[role='listitem'], li, [data-chameleon-result-urn], [data-view-name]") ||
+          a.parentElement;
+        if (card && card !== main) {
+          pushCard(card);
+        }
+      }
+
+      // Priority 2: LinkedIn 2026 SDUI flat search results where each card is an <a> inside <section>
+      // (including both named /in/ anchors and anonymous LinkedIn Member anchors pointing to "/")
+      const anchors = main.querySelectorAll("section a[href]");
+      for (let i = 0; i < anchors.length && results.length < maxResults; i += 1) {
+        const a = anchors[i];
+        if (isHiddenOrSrOnly(a)) continue;
+        const href = resolveUrl(a.getAttribute("href") || a.href || "");
+        const lines = extractCleanLines(a, 10);
+        if (lines.length < 2) continue;
+        if (/\/in\//i.test(href) || /^https:\/\/www\.linkedin\.com\/?$/i.test(href)) {
+          if (seenContainers.has(a)) continue;
+          let insideExisting = false;
+          for (const existing of seenContainers) {
+            if (existing.contains(a)) {
+              insideExisting = true;
+              break;
+            }
+          }
+          if (insideExisting) continue;
+          seenContainers.add(a);
+          results.push({
+            lines,
+            links: [{ href, text: lines.join(" ").slice(0, 180) }]
+          });
+        }
+      }
+    }
+
+    return {
+      mode: "people_search",
+      url: window.location.href,
+      title: document.title || "",
+      associated_members: associatedMembers,
+      results
+    };
+  }
+
   function detectAutoMode() {
     const p = (window.location.pathname || "").toLowerCase();
     if (p.includes("/search/results/content")) return "posts";
     if (p.includes("/search/results/companies")) return "company_search";
+    if (p.includes("/search/results/people") || /\/company\/[^/]+\/people/.test(p)) return "people_search";
     if (p.includes("/recent-activity/") || /\/company\/[^/]+\/posts/.test(p)) return "posts";
     if (p.startsWith("/company/")) return "company";
     if (p.startsWith("/in/")) return "person";
@@ -594,6 +687,8 @@
       payload = extractCompanyPage();
     } else if (resolvedMode === "company_search") {
       payload = extractCompanySearch(Number(options.max_results || 20));
+    } else if (resolvedMode === "people_search") {
+      payload = extractPeopleSearch(Number(options.max_results || 30));
     } else {
       payload = extractPostsFeed(Number(options.max_posts || 30));
     }

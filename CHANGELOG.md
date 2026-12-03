@@ -2,6 +2,13 @@
 
 All notable changes to **LinkLinkedIn** are documented in this file.
 
+## [2.2.0] - 2026-12-03
+
+### Added
+- `linkedin_search_people` / `linklinkedin-cli search-people`: strictly read-only people and company decision-maker discovery supporting both company-scoped `/company/<slug>/people/?keywords=...` and global `/search/results/people/` routes, preserving clean `extra_lines` and `anonymous_omitted_count` for calling-agent semantic disambiguation.
+- Provenance & deduplication metadata across tool outputs: canonical `slug` on person/company/company-search records and UTC ISO-8601 `fetched_at` timestamps across all 6 read-only tools.
+- Offline Python & JS unit test coverage for `people_search` (2026 LinkedIn SDUI company people + global people search + multi-language anonymous member handling).
+
 ## [2.1.0] - 2026-12-03
 
 ### Added
