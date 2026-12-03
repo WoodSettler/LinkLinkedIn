@@ -213,6 +213,10 @@ AUTHOR_BADGE_WORDS = {
     "auteur",
     "autore",
 }
+TRAILING_AUTHOR_BADGE_RE = re.compile(
+    r"\s+(?:author|作者|投稿者|autor|auteur|autore)\s*$",
+    re.IGNORECASE,
+)
 
 CURRENT_SUMMARY_RE = re.compile(
     r"^(?:Current|现任|現在|Aktuell|Actuellement|Actual|Atual|Huidig|Attuale)\s*[:：]\s*",
@@ -1035,6 +1039,7 @@ def _parse_single_comment_card(card: Dict[str, Any]) -> Optional[Dict[str, Any]]
     author_name = ""
     author_url = ""
     author_type = ""
+    is_author_reply = False
     external_links: List[str] = []
     seen_ext: set[str] = set()
 
@@ -1051,9 +1056,11 @@ def _parse_single_comment_card(card: Dict[str, Any]) -> Optional[Dict[str, Any]]
                     author_url = norm
                     author_type = "person" if "/in/" in norm else "company"
                 if not author_name and norm == author_url:
-                    cand = clean_person_name(
-                        re.sub(rf"\s+[\d,.]+[kKmM万]?\+?\s*{FOLLOWERS_TOKEN}.*$", "", txt, flags=re.IGNORECASE)
-                    )
+                    stripped_txt = re.sub(rf"\s+[\d,.]+[kKmM万]?\+?\s*{FOLLOWERS_TOKEN}.*$", "", txt, flags=re.IGNORECASE)
+                    if TRAILING_AUTHOR_BADGE_RE.search(stripped_txt):
+                        is_author_reply = True
+                        stripped_txt = TRAILING_AUTHOR_BADGE_RE.sub("", stripped_txt)
+                    cand = clean_person_name(stripped_txt)
                     if cand and cand.lower() not in ANONYMOUS_MEMBER_NAMES and cand.lower() != "view profile":
                         author_name = cand
         elif "linkedin.com" not in low_href or "lnkd.in" in low_href or "/safety/go" in low_href:
@@ -1064,7 +1071,6 @@ def _parse_single_comment_card(card: Dict[str, Any]) -> Optional[Dict[str, Any]]
 
     posted_at = ""
     author_headline = ""
-    is_author_reply = False
     body_start_idx = 0
 
     for idx, ln in enumerate(raw_lines[:6]):

@@ -645,6 +645,30 @@ class TestLinkedInCleaner(unittest.TestCase):
         self.assertEqual(tc["posted_at"], "54m")
         self.assertEqual(tc["external_links"], ["https://feedbackbench.com/"])
 
+        # Regression: trailing "Author" badge inside link text must be stripped and not duplicate into author_headline
+        raw_glued = {
+            "url": "https://www.linkedin.com/feed/update/urn:li:activity:7534267833531256832/",
+            "comments": [
+                {
+                    "urn": "",
+                    "lines": ["Feedback Bench by Enterpret", "Author", "45 followers", "1h", "Methodology details."],
+                    "links": [
+                        {
+                            "href": "https://www.linkedin.com/showcase/feedback-bench/",
+                            "text": "Feedback Bench by Enterpret Author",
+                        }
+                    ],
+                    "engagement_hints": [],
+                }
+            ],
+        }
+        parsed_glued = parse_post_comments(raw_glued, limit=5)
+        gc = parsed_glued["comments"][0]
+        self.assertEqual(gc["author_name"], "Feedback Bench by Enterpret")
+        self.assertEqual(gc["author_headline"], "")
+        self.assertTrue(gc["is_author_reply"])
+        self.assertEqual(gc["text"], "Methodology details.")
+
 
 class TestSecurityAndMcpSurface(unittest.TestCase):
     def test_url_allowlist(self) -> None:

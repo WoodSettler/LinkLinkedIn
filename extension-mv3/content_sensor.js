@@ -675,11 +675,12 @@
       };
     }
 
+    const commentRoot = (mainPostCard && mainPostCard.closest("section")) || main;
     const comments = [];
     const seen = new Set();
 
     function addCommentNode(el) {
-      if (!el || seen.has(el) || el === main || isHiddenOrSrOnly(el)) return;
+      if (!el || seen.has(el) || el === main || el === commentRoot || isHiddenOrSrOnly(el)) return;
       if (mainPostCard && (el === mainPostCard || el.contains(mainPostCard) || mainPostCard.contains(el))) return;
       for (const existing of seen) {
         if (existing.contains(el)) return;
@@ -695,7 +696,7 @@
       });
     }
 
-    // Priority 1: Explicit semantic comment landmarks
+    // Priority 1: Explicit semantic comment landmarks within the post's section
     const commentSelectors = [
       "[data-id*='urn:li:comment:']",
       "[data-urn*='urn:li:comment:']",
@@ -706,16 +707,16 @@
       "[role='article']"
     ];
     for (const sel of commentSelectors) {
-      const nodes = main.querySelectorAll(sel);
+      const nodes = commentRoot.querySelectorAll(sel);
       for (let i = 0; i < nodes.length && comments.length < maxComments; i += 1) {
         addCommentNode(nodes[i]);
       }
       if (comments.length >= 1) break;
     }
 
-    // Priority 2: LinkedIn 2026 SDUI bounded ancestor walk from actor links outside mainPostCard
+    // Priority 2: LinkedIn 2026 SDUI bounded ancestor walk from actor links inside post's section outside mainPostCard
     if (comments.length === 0) {
-      const actorLinks = main.querySelectorAll("a[href*='/in/'], a[href*='/company/'], a[href*='/showcase/']");
+      const actorLinks = commentRoot.querySelectorAll("a[href*='/in/'], a[href*='/company/'], a[href*='/showcase/']");
       for (let i = 0; i < actorLinks.length && comments.length < maxComments; i += 1) {
         const a = actorLinks[i];
         if (isHiddenOrSrOnly(a)) continue;
@@ -723,7 +724,7 @@
 
         let cur = a.parentElement;
         let chosen = null;
-        for (let depth = 0; depth < 7 && cur && cur !== main && cur !== document.body; depth += 1) {
+        for (let depth = 0; depth < 7 && cur && cur !== commentRoot && cur !== main && cur !== document.body; depth += 1) {
           if (mainPostCard && (cur === mainPostCard || cur.contains(mainPostCard))) break;
           const lines = extractCleanLines(cur, 20);
           const textLen = lines.join(" ").length;

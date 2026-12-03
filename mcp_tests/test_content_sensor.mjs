@@ -204,7 +204,15 @@ const commentArticle = makeEl("article", { attrs: { "data-id": "urn:li:comment:1
 commentArticle.querySelectorAll = (sel) => (sel === "a[href]" ? [commenterAnchor] : []);
 
 const postSection = makeEl("section", {}, [postCard, commentArticle]);
-const postMain = makeEl("main", { rect: { width: 900, height: 700 } }, [postSection]);
+postSection.querySelectorAll = (sel) => {
+  if (sel === "[data-id*='urn:li:comment:']") return [commentArticle];
+  return [];
+};
+const sidebarMiniCard = makeEl("div", {}, [
+  makeEl("a", { attrs: { href: "https://www.linkedin.com/in/self-user/" } }, [makeText("Self User")]),
+  makeEl("p", {}, [makeText("Experience")]),
+]);
+const postMain = makeEl("main", { rect: { width: 900, height: 700 } }, [sidebarMiniCard, postSection]);
 postMain.querySelectorAll = (sel) => {
   if (sel === "[data-view-name='feed-full-update']") return [postCard];
   if (sel === "[data-id*='urn:li:comment:']") return [commentArticle];
